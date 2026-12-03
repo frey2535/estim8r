@@ -1,5 +1,5 @@
 import { RENTAL_EQUIPMENT } from "@/domain/estimate/rentalEquipment";
-import { materialQuantity, purchasePackage } from "@/domain/estimate/materialQuantity";
+import { estimateMaterialCost, materialQuantity, purchasePackage } from "@/domain/estimate/materialQuantity";
 import { formatMoney } from "@/domain/estimate/formatMoney";
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, GripVertical, Trash2 } from "lucide-react";
@@ -50,7 +50,7 @@ export default function EstimateLineCard({
   const [editingOpen, setEditingOpen] = useState(() => !String(row.description || row.laborItemId || "").trim());
   const laborItem = findLibraryItem(library, row);
   const qty = Number(row.quantity) || 0;
-  const material = materialQuantity(row) * (Number(row.materialUnitCost) || 0);
+  const material = estimateMaterialCost(row);
   const hours = estimateLineHours(row, laborItem);
   const labor = estimateLineLaborCost(row, laborItem);
   const qtyHint = conduitQtyHint(row, laborItem);
@@ -185,17 +185,28 @@ export default function EstimateLineCard({
               /></>}
               <Cell value={row.description || ""} set={v => onPatch?.(row.id, "customDescription", v)} placeholder={row.itemType === "Rental Equipment" ? "Equipment size / custom rental" : "Or type custom labor item"} />
             </div>
-            <Field label={row.itemType === "Rental Equipment" ? "Rental quantity (equipment × periods)" : "Installation quantity"}>
+            <Field label={row.itemType === "Rental Equipment" ? "Equipment quantity" : "Installation quantity"}>
               <Cell type="number" value={row.quantity} set={(v) => onPatch?.(row.id, "quantity", v)} />
             </Field>
-            <Field label="Unit">
+            {row.itemType !== "Rental Equipment" && <Field label="Unit">
               <Sel value={row.unit} vals={UNITS} set={(v) => onPatch?.(row.id, "unit", v)} />
-            </Field>
-            <Field label="MH/unit">
+            </Field>}
+            {row.itemType !== "Rental Equipment" && <Field label="MH/unit">
               <Cell type="number" value={row.laborMhPerUnit} set={(v) => onPatch?.(row.id, "laborMhPerUnit", v)} />
-            </Field>
+            </Field>}
           </div> : null}
-          {editingOpen ? <div className="mt-2 rounded-md border border-border p-3 space-y-2">
+          {editingOpen && row.itemType === "Rental Equipment" ? <div className="mt-2 grid grid-cols-2 gap-3 rounded-md border border-border p-3">
+            {[
+              ["Number of days", "rentalDays", 1],
+              ["Rate per day ($)", "materialUnitCost", 0],
+              ["Delivery fee ($)", "deliveryFee", 0],
+              ["Pickup fee ($)", "pickupFee", 0],
+            ].map(([label, key, fallback]) => <Field key={key} label={label}>
+              <Cell type="number" value={row[key] ?? fallback} set={v => onPatch?.(row.id, key, Math.max(0, Number(v) || 0))} />
+            </Field>)}
+            <p className="col-span-2 font-bold">Total rental cost: {formatMoney(material)}</p>
+          </div> : null}
+          {editingOpen && row.itemType !== "Rental Equipment" ? <div className="mt-2 rounded-md border border-border p-3 space-y-2">
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" checked={row.materialQuantity != null && row.materialQuantity !== ""} onChange={(e) => onPatch?.(row.id, "materialQuantity", e.target.checked ? qty : null)} />
               Separate material purchasing quantity
@@ -244,7 +255,7 @@ export default function EstimateLineCard({
                 <Field label="Labor $/hr">
                   <Cell type="number" value={row.laborRate} set={(v) => onPatch?.(row.id, "laborRate", v)} />
                 </Field>
-                <Field label={row.itemType === "Rental Equipment" ? "Rental cost per unit / period" : "Material $/unit"}>
+                <Field label={row.itemType === "Rental Equipment" ? "Rate per day ($)" : "Material $/unit"}>
                   <Cell type="number" value={row.materialUnitCost} set={(v) => onPatch?.(row.id, "materialUnitCost", v)} />
                 </Field>
                 <Field label="Price source">

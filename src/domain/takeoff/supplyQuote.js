@@ -161,7 +161,18 @@ export function buildSupplyQuote({
   };
 }
 
-const QUOTE_HEADERS = ["Device / equipment", "Model", "Description", "Quantity"];
+/** @param {any[]} rows */
+export function quoteUnitTotals(rows) {
+  const totals = new Map();
+  for (const row of rows) {
+    const raw = String(row.unit || "").trim().toUpperCase();
+    const unit = ({FT:"LF", FEET:"LF", EACH:"EA"})[raw] || raw || "UNSPECIFIED";
+    totals.set(unit, (totals.get(unit) || 0) + (Number(row.quantity) || 0));
+  }
+  return Object.fromEntries(totals);
+}
+
+const QUOTE_HEADERS = ["Device / equipment", "Model", "Description", "Quantity", "Unit"];
 
 function quoteExportRows(quote) {
   const rows = quote.rows.length
@@ -169,7 +180,7 @@ function quoteExportRows(quote) {
     : [{ device: "", model: "", description: quote.emptyDescription || "No takeoff devices", quantity: 0 }];
   return [
     ...rows,
-    { device: "", model: "", description: "TOTAL", quantity: quote.totals.quantity },
+    ...Object.entries(quoteUnitTotals(quote.rows)).map(([unit, quantity]) => ({ device: "", model: "", description: "TOTAL", quantity, unit })),
   ];
 }
 
@@ -184,6 +195,7 @@ export function supplyQuoteToCsv(quote) {
       csvCell(row.model),
       csvCell(row.description),
       row.quantity,
+      csvCell(row.unit),
     ].join(",")),
   ];
   return `\uFEFF${lines.join("\n")}\n`;
@@ -202,6 +214,7 @@ export function supplyQuoteToExcel(quote) {
     `<Cell><Data ss:Type="String">${xmlText(row.model)}</Data></Cell>`,
     `<Cell><Data ss:Type="String">${xmlText(row.description)}</Data></Cell>`,
     `<Cell><Data ss:Type="Number">${Number(row.quantity) || 0}</Data></Cell>`,
+    `<Cell><Data ss:Type="String">${xmlText(row.unit)}</Data></Cell>`,
     "</Row>",
   ].join("")).join("");
   return [
@@ -210,7 +223,7 @@ export function supplyQuoteToExcel(quote) {
     `<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">`,
     `<Worksheet ss:Name="Supply quote">`,
     `<Table>`,
-    `<Column ss:Width="90"/><Column ss:Width="110"/><Column ss:Width="240"/><Column ss:Width="70"/>`,
+    `<Column ss:Width="90"/><Column ss:Width="110"/><Column ss:Width="240"/><Column ss:Width="70"/><Column ss:Width="70"/>`,
     `<Row>${headerCells}</Row>`,
     body,
     `</Table>`,
@@ -254,8 +267,9 @@ export function buildSupplyQuotePdf(quote, branding = {}) {
   const cols = [
     { key: "device", label: "Device / equipment", x: left, width: 105 },
     { key: "model", label: "Model", x: left + 105, width: 120 },
-    { key: "description", label: "Description", x: left + 225, width: 245 },
-    { key: "quantity", label: "Qty", x: left + 470, width: 58 },
+    { key: "description", label: "Description", x: left + 225, width: 195 },
+    { key: "quantity", label: "Qty", x: left + 420, width: 54 },
+    { key: "unit", label: "Unit", x: left + 474, width: 54 },
   ];
 
   function setText(hexColor = textColor) {
@@ -314,7 +328,7 @@ export function buildSupplyQuotePdf(quote, branding = {}) {
     doc.setFontSize(8.5);
     doc.setTextColor("#ffffff");
     for (const col of cols) {
-      write(col.label, col.x + 6, y + 16, col.key === "quantity" ? { align: "right" } : undefined);
+      write(col.label, col.key === "quantity" ? col.x + col.width - 6 : col.x + 6, y + 16, col.key === "quantity" ? { align: "right" } : undefined);
     }
     doc.setTextColor(textColor);
     return y + 30;
@@ -338,7 +352,7 @@ export function buildSupplyQuotePdf(quote, branding = {}) {
     const deviceLines = doc.splitTextToSize(String(row.device || ""), cols[0].width - 12);
     const modelLines = doc.splitTextToSize(String(row.model || "—"), cols[1].width - 12);
     const descLines = doc.splitTextToSize(String(row.description || ""), cols[2].width - 12);
-    const qtyText = `${row.quantity ?? ""}${row.unit ? ` ${row.unit}` : ""}`;
+    const qtyText = String(row.quantity ?? "");
     const lineCount = Math.max(deviceLines.length, modelLines.length, descLines.length, 1);
     const rowHeight = Math.max(28, lineCount * 10 + 12);
     if (y + rowHeight > bottom) y = pageBreak();
@@ -354,22 +368,25 @@ export function buildSupplyQuotePdf(quote, branding = {}) {
     write(modelLines, cols[1].x + 6, y + 9);
     write(descLines, cols[2].x + 6, y + 9);
     doc.setFont("helvetica", "bold");
-    write(qtyText, right - 6, y + 9, { align: "right" });
+    write(qtyText, cols[3].x + cols[3].width - 6, y + 9, { align: "right" });
+    write(row.unit || "-", cols[4].x + 6, y + 9);
     doc.setFont("helvetica", "normal");
     y += rowHeight;
   });
 
-  if (y + 56 > bottom) y = pageBreak();
+  const unitTotals = Object.entries(quoteUnitTotals(quote.rows));
+  const summaryHeight = 42 + unitTotals.length * 14;
+  if (y + summaryHeight + 14 > bottom) y = pageBreak();
   y += 12;
   doc.setFillColor("#f1f5f9");
-  doc.roundedRect(left, y, tableWidth, 42, 6, 6, "F");
+  doc.roundedRect(left, y, tableWidth, summaryHeight, 6, 6, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(textColor);
   write("Quote summary", left + 12, y + 17);
   doc.setFontSize(9);
   write(`${quote.totals?.items || rows.length} line item${Number(quote.totals?.items || rows.length) === 1 ? "" : "s"}`, left + 12, y + 32);
-  write(quote.totalLabel || `Total quantity ${quote.totals?.quantity || 0}`, right - 12, y + 32, { align: "right" });
+  unitTotals.forEach(([unit, quantity], index) => write(`${quantity} ${unit}`, right - 12, y + 46 + index * 14, { align: "right" }));
 
   const pageCount = doc.getNumberOfPages();
   for (let page = 1; page <= pageCount; page += 1) {

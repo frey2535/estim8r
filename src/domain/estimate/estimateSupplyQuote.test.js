@@ -137,7 +137,8 @@ assert.equal(quote.rows[0].quantity, 10, "qty is the entered stick count, not la
 assert.equal(quote.rows[0].model, "", "no model is invented for conduit");
 assert.equal(quote.rows[1].device, "Lighting");
 assert.equal(quote.rows[1].quantity, 2);
-assert.equal(quote.totals.quantity, 12);
+assert.equal(quote.totals.quantity, null);
+assert.deepEqual(quote.totals.byUnit, { STICK: 10, EA: 2 });
 assert(!quote.rows.some((row) => /trench|sawcut|excav|allowance/i.test(row.description)), "labor-only copy stays off the quote");
 assert.equal(knownEstimateModel({ description: "Lithonia 2GTL4 flood" }), "", "description text is not a model");
 assert.equal(knownEstimateModel({ model: "2GTL4" }), "2GTL4");
@@ -206,3 +207,12 @@ assert.deepEqual(laborRegression.rows.map(row => row.id), ["actual-material"]);
 
 assert.equal(estimateLineBelongsOnSupplyQuote({...emt, includeOnSupplierQuote:false}, null), false);
 assert.equal(estimateLineBelongsOnSupplyQuote({...trench, includeOnSupplierQuote:true}, null), true);
+
+const unitQuote = buildEstimateSupplyQuote({lines:[{...emt, quantity:125, unit:"LF"}, {...lights, quantity:1}, {...lights,id:"disconnect",quantity:1}]});
+assert.deepEqual(unitQuote.totals.byUnit,{LF:125,EA:2});
+assert.equal(unitQuote.totals.items,3);
+assert.equal(unitQuote.totals.quantity,null);
+const unitPdf=buildSupplyQuotePdf(unitQuote);
+assert(unitPdf.strings.includes("125 LF"));
+assert(unitPdf.strings.includes("2 EA"));
+assert(!unitPdf.strings.includes("Total 127"));

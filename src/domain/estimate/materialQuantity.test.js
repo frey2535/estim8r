@@ -18,3 +18,6 @@ assert.equal(estimateMaterialCost({...rental, rentalDays:1}), 1000);
 assert.equal(estimateMaterialCost({...rental, deliveryFee:0, pickupFee:0}), 2100);
 assert.equal(estimateMaterialCost(JSON.parse(JSON.stringify(rental))), 2400);
 assert.equal(estimateMaterialCost({quantity:120, materialQuantity:1000, materialUnitCost:1.5}), 1500);
+
+assert.equal(estimateMaterialCost({itemType:"Rental Equipment",quantity:"",rentalDays:"",materialUnitCost:"",deliveryFee:"",pickupFee:""}),0);
+assert.equal(estimateMaterialCost({itemType:"Rental Equipment",quantity:2,rentalDays:"",materialUnitCost:350}),0);

@@ -22,5 +22,5 @@ export function materialQuoteQuantity(line) {
 export function estimateMaterialCost(line) {
   if (line?.itemType !== "Rental Equipment") return materialQuantity(line) * (Number(line?.materialUnitCost) || 0);
   const positive = value => Math.max(0, Number(value) || 0);
-  return positive(line.quantity) * positive(line.rentalDays ?? 1) * positive(line.materialUnitCost) + positive(line.deliveryFee) + positive(line.pickupFee);
+  return positive(line.quantity) * positive(line.rentalDays) * positive(line.materialUnitCost) + positive(line.deliveryFee) + positive(line.pickupFee);
 }

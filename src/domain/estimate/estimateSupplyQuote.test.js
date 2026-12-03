@@ -10,6 +10,7 @@ import {
 import { buildSupplyQuotePdf, supplyQuoteToExcel } from "../takeoff/supplyQuote.js";
 
 const emt = {
+  includeOnSupplierQuote: true,
   id: "a",
   itemType: "Conduit",
   category: "EMT conduit",
@@ -19,6 +20,7 @@ const emt = {
   laborItemId: "EL-00039",
 };
 const lights = {
+  includeOnSupplierQuote: true,
   id: "b",
   itemType: "Fixture",
   category: "Lighting",
@@ -98,17 +100,17 @@ assert.equal(isLaborOnlySupplyQuoteLine(emt, null), false);
 assert.equal(estimateLineBelongsOnSupplyQuote(groundRod, library[3]), false, "installation labor is not a material purchase");
 assert.equal(estimateLineBelongsOnSupplyQuote(meterBase, library[4]), false, "installation labor is not a material purchase");
 
-assert.equal(estimateLineBelongsOnSupplyQuote({ itemType: "Labor", category: "Grounding", description: "Install grounding electrode", materialUnitCost: 12 }, null), true);
+assert.equal(estimateLineBelongsOnSupplyQuote({ itemType: "Labor", category: "Grounding", description: "Install grounding electrode", materialUnitCost: 12 }, null), false);
 assert.equal(estimateLineBelongsOnSupplyQuote({ itemType: "Other", description: "General site cleanup" }, null), false);
-assert.equal(estimateLineBelongsOnSupplyQuote({ itemType: "Material", description: "Ground rod" }, null), true);
+assert.equal(estimateLineBelongsOnSupplyQuote({ itemType: "Material", description: "Ground rod", includeOnSupplierQuote: true }, null), true);
 
 const mixedInstall = [
   { id: "work-generator", itemType: "Equipment", category: "Generator installation", description: "Install standby generator set", quantity: 1 },
   { id: "work-ats", itemType: "Gear", category: "Equipment Termination", description: "Install automatic transfer switch", quantity: 1 },
   { id: "work-wire", itemType: "Wire", category: "Wire/Cable Pulling", description: "Pull generator feeder conductors", quantity: 1 },
   { id: "work-device", itemType: "Device", category: "Device Install", description: "Install wall switch", quantity: 1 },
-  { id: "material-switch", itemType: "Device", category: "Devices", description: "Wall switch", quantity: 2 },
-  { id: "material-box", itemType: "Box", category: "Boxes", description: "Switch box", quantity: 2 },
+  { id: "material-switch", includeOnSupplierQuote: true, itemType: "Device", category: "Devices", description: "Wall switch", quantity: 2 },
+  { id: "material-box", includeOnSupplierQuote: true, itemType: "Box", category: "Boxes", description: "Switch box", quantity: 2 },
 ];
 const mixedQuote = buildEstimateSupplyQuote({ lines: mixedInstall, projectName: "Generator" });
 assert.deepEqual(mixedQuote.rows.map((row) => row.description), ["Wall switch", "Switch box"], "installation tasks are not supplier material lines");
@@ -164,7 +166,7 @@ assert(!emptyExcel.includes("No takeoff devices"), "takeoff empty copy stays off
 const pdf = buildSupplyQuotePdf(quote);
 assert(typeof pdf.doc.output === "function", "pdf document is created");
 assert(pdf.strings.includes("1/2\" EMT"), "pdf lists the estimate description");
-assert(pdf.strings.some((text) => text.includes("Labor-only work stays on the estimate.")));
+assert(pdf.strings.some((text) => text.includes("Only items selected on the estimate are included.")));
 assert(!pdf.strings.includes("Hand trenching"), "pdf does not list hand trenching");
 assert(!pdf.strings.includes("Sawcutting concrete"), "pdf does not list sawcutting");
 assert(!pdf.strings.includes("2GTL4"), "pdf does not invent a model");
@@ -184,11 +186,11 @@ assert(supplyQuotePreviewKey(quote) !== supplyQuotePreviewKey(empty), "preview k
 console.log("estimate supply quote tests passed");
 
 const purchasedQuote = buildEstimateSupplyQuote({ lines: [
-  { ...mixedInstall[0], materialUnitCost: 5000 },
-  { ...mixedInstall[2], quantity: 120, materialQuantity: 1000, unit: "LF", materialUnitCost: 1.5 },
-  { ...mixedInstall[3], isMaterial: true },
+  { ...mixedInstall[0], includeOnSupplierQuote: true, materialUnitCost: 5000 },
+  { ...mixedInstall[2], includeOnSupplierQuote: true, quantity: 120, materialQuantity: 1000, unit: "LF", materialUnitCost: 1.5 },
+  { ...mixedInstall[3], includeOnSupplierQuote: true, isMaterial: true },
   { ...mixedInstall[1], lineKind: "labor" },
-  { id: "unpriced", itemType: "Material", description: "Conduit coupling", quantity: 4 },
+  { id: "unpriced", includeOnSupplierQuote: true, itemType: "Material", description: "Conduit coupling", quantity: 4 },
 ] });
 assert.deepEqual(purchasedQuote.rows.map(row => row.id), ["work-generator", "work-wire", "work-device", "unpriced"]);
 assert.equal(purchasedQuote.rows[1].quantity, 1000);
@@ -198,6 +200,9 @@ const laborRegression = buildEstimateSupplyQuote({ library, lines: [
   { ...trench, materialUnitCost: 25, isMaterial: true },
   { ...sawcut, materialUnitCost: 10 },
   { id: "generic-trench", itemType: "Equipment", description: "Trenching", quantity: 40, materialUnitCost: 12 },
-  { id: "actual-material", itemType: "Conduit", description: "Install PVC conduit", quantity: 40, materialUnitCost: 2 },
+  { id: "actual-material", includeOnSupplierQuote: true, itemType: "Conduit", description: "Install PVC conduit", quantity: 40, materialUnitCost: 2 },
 ] });
 assert.deepEqual(laborRegression.rows.map(row => row.id), ["actual-material"]);
+
+assert.equal(estimateLineBelongsOnSupplyQuote({...emt, includeOnSupplierQuote:false}, null), false);
+assert.equal(estimateLineBelongsOnSupplyQuote({...trench, includeOnSupplierQuote:true}, null), true);

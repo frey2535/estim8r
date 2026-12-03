@@ -19,9 +19,16 @@ Deno.serve(async req => {
       typeof filename !== "string" || !/^[\w.-]+\.pdf$/i.test(filename) ||
       typeof pdf !== "string" || pdf.length>10000000 || !pdf.startsWith("JVBERi0") || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdf) ||
       typeof requestId !== "string" || !/^[a-f0-9-]{36}$/i.test(requestId)) return json({error:"Invalid email or PDF attachment"},400);
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const {data: reservation,error: reserveError} = await admin.rpc("reserve_supplier_quote",{p_id:requestId,p_org:profile.org_id,p_sender:user.id,p_recipient:to,p_subject:subject,p_message:message,p_filename:filename,p_pdf:pdf});
+    if(reserveError || !reservation) return json({error:"Unable to reserve send; check request or hourly limit"},429);
+    if(reservation.provider_id) return json({id:reservation.provider_id,status:reservation.status});
+    if(Date.now()-Date.parse(reservation.created_at)>23*3600000) return json({error:"Expired request; check delivery before sending again"},409);
     const response = await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":profile.org_id+"/"+user.id+"/"+requestId},body:JSON.stringify({from,to:[to],subject,text:message,reply_to:user.email,attachments:[{filename,content:pdf}]})});
     const result = await response.json();
     if(!response.ok || !result.id) return json({error:"Email provider did not accept the request. Retry using the same request."},502);
+    const {error:saveError} = await admin.from("supplier_quote_emails").update({provider_id:result.id,status:"submitted"}).eq("id",requestId).eq("org_id",profile.org_id);
+    if(saveError) return json({error:"Provider accepted request but history update failed; retry same request"},503);
     return json({id:result.id,status:"submitted"});
   } catch { return json({error:"Unable to submit email"},500); }
 });

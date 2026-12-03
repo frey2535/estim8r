@@ -122,36 +122,7 @@ export function isLaborOnlySupplyQuoteLine(line, laborItem) {
  * @param {any} laborItem
  */
 export function estimateLineBelongsOnSupplyQuote(line, laborItem) {
-  if (!estimateLineHasQuoteData(line)) return false;
-  const explicitMaterial = line?.isMaterial === true || line?.lineKind === "material" || Number(line?.materialUnitCost) > 0;
-  const explicitLabor = line?.lineKind === "labor" || line?.isMaterial === false;
-  const lineType = String(line?.itemType || "").trim().toLowerCase();
-  if (explicitLabor || ["subcontract", "allowance", "service"].includes(lineType)) return false;
-  // Hard exclusions must precede all material evidence, including stale prices.
-  if (isLaborOnlyCatalogItem(laborItem) || LABOR_ONLY_LIBRARY_CATEGORIES.has(catalogCategory(line, laborItem)) || LABOR_ONLY_LIBRARY_CATEGORIES.has(String(line?.category || "").trim())) return false;
-  if (LABOR_ONLY_TEXT.test(laborOnlyBlob(line, laborItem))) return false;
-  const activity = String(line?.description || laborItem?.item_name || "").trim();
-  if (/^(?:(?:hand|machine|mechanical)\s+)?(?:trench(?:ing)?|excavat(?:e|ion|ing)|backfill(?:ing)?|sawcut(?:ting)?|demolition|supervision|testing|commissioning|labor|mobilization)\b/i.test(activity)) return false;
-  if (explicitMaterial) return true;
-  if (isLaborOnlySupplyQuoteLine(line, laborItem)) return false;
-  // Estimate lines can be assigned a material-like type while their actual
-  // description is an installation task. Never send such work to a supplier.
-  const description = String(line?.description || laborItem?.item_name || laborItem?.itemName || "").trim();
-  const workDescription = /^(?:install(?:ation)?|remove|replace|relocate|terminate|connect|disconnect|test|commission|troubleshoot|pull(?:ing)?|route|rough[- ]?in|mount|set up|configure|program|inspect|repair|service|labor|work)\b/i;
-  if (workDescription.test(description)) return false;
-  const activityCategory = /^(?:device install|generator installation|equipment termination|wire\/?cable pulling|project labor|installation labor|testing(?:\s*&\s*commissioning)?)$/i;
-  const category = String(line?.category || "").trim();
-  // A labor activity category is not a material category. Only an explicit
-  // purchasable-material classification can override it.
-  if (activityCategory.test(category) && line?.isMaterial !== true && line?.lineKind !== "material") return false;
-  const type = String(line?.itemType || "").trim().toLowerCase();
-  // A labor catalog selection describes work to install a product, not a
-  // purchase order for that product. Require a material/equipment line type.
-  if (["labor", "subcontract", "allowance", "service"].includes(type)) return false;
-  const materialTypes = new Set([...BUY_LIST_LINE_TYPES].map((value) => value.toLowerCase()));
-  if (materialTypes.has(type)) return true;
-  // Explicit material-only lines may come from integrations without a type.
-  return line?.isMaterial === true || line?.lineKind === "material";
+  return line?.includeOnSupplierQuote === true && (estimateLineHasQuoteData(line) || Boolean(laborItem));
 }
 
 /**
@@ -189,7 +160,7 @@ export function buildEstimateSupplyQuote({
     fileBase: supplyQuoteFileBase(name),
     generatedAt: new Date().toISOString(),
     emptyDescription: "No supply-house items yet",
-    modelNote: "Model numbers are only listed when entered on the estimate line. Labor-only work stays on the estimate.",
+    modelNote: "Model numbers are only listed when entered on the estimate line. Only items selected on the estimate are included.",
     totalLabel: `Total ${quantity}`,
     rows,
     totals: { quantity, items: rows.length },

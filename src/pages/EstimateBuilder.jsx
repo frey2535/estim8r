@@ -1083,13 +1083,13 @@ function Field({ label, value, set, type = "text", children = null, className = 
         {label}
         {required ? <span className="ml-1 font-semibold text-blue-600 dark:text-orange-500">{hint || "Required"}</span> : null}
       </span>
-      {children || <input type={type} value={value} onChange={(e) => set(e.target.value)} required={required} className="w-full min-h-[44px] min-w-0 rounded-lg border border-input bg-background px-3 py-2.5 text-base" />}
+      {children || <input type={type} value={type === "number" && Number(value) === 0 ? "" : (value ?? "")} onChange={(e) => set(e.target.value)} required={required} className="w-full min-h-[44px] min-w-0 rounded-lg border border-input bg-background px-3 py-2.5 text-base" />}
     </label>
   );
 }
 
 function Cell({ value, set, type = "text", placeholder = "" }) {
-  return <input type={type} step={type === "number" ? "0.01" : undefined} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} className="w-full min-w-0 rounded-md border border-input bg-background px-2 py-2" />;
+  return <input type={type} step={type === "number" ? "0.01" : undefined} value={type === "number" && Number(value) === 0 ? "" : (value ?? "")} placeholder={placeholder} onChange={(e) => set(e.target.value)} className="w-full min-w-0 rounded-md border border-input bg-background px-2 py-2" />;
 }
 
 function Sel({ value, vals, set, placeholder = "" }) {

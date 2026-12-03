@@ -93,6 +93,7 @@ export function laborInstallQuantity(line, item) {
  * @param {any} item
  */
 export function estimateLineHours(line, item) {
+  if (line?.itemType === "Rental Equipment") return 0;
   const hours = laborInstallQuantity(line, item) * (Number(line?.laborMhPerUnit) || 0);
   return Math.round((hours + Number.EPSILON) * 10000) / 10000;
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { materialQuantity, materialQuoteQuantity } from "./materialQuantity.js";
+import { materialQuantity, materialQuoteQuantity, estimateMaterialCost } from "./materialQuantity.js";
 assert.equal(materialQuantity({ quantity: 120 }), 120);
 assert.equal(materialQuantity({ quantity: 120, materialQuantity: 1000 }), 1000);
 assert.equal(materialQuantity({ quantity: 120, materialQuantity: 0 }), 0);
@@ -10,3 +10,11 @@ assert.equal(materialQuoteQuantity({ quantity: 120, purchasePackage: { unit: "RE
 assert.equal(materialQuantity({ quantity: 125, purchasePackage: { unit: "STICK", size: 10 } }), 130);
 assert.equal(materialQuoteQuantity({ quantity: 35, purchasePackage: { unit: "BOX", size: 50 } }), 1);
 assert.equal(materialQuantity({ quantity: 120, purchasePackage: { unit: "REEL", size: 0 } }), 120);
+
+const rental = { itemType: "Rental Equipment", quantity: 2, rentalDays: 3, materialUnitCost: 350, deliveryFee: 150, pickupFee: 150 };
+assert.equal(estimateMaterialCost(rental), 2400);
+assert.equal(estimateMaterialCost({...rental, quantity:1}), 1350);
+assert.equal(estimateMaterialCost({...rental, rentalDays:1}), 1000);
+assert.equal(estimateMaterialCost({...rental, deliveryFee:0, pickupFee:0}), 2100);
+assert.equal(estimateMaterialCost(JSON.parse(JSON.stringify(rental))), 2400);
+assert.equal(estimateMaterialCost({quantity:120, materialQuantity:1000, materialUnitCost:1.5}), 1500);

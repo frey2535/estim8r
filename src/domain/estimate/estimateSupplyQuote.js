@@ -1,6 +1,6 @@
 import { materialQuantity, materialQuoteQuantity, purchasePackage } from "./materialQuantity.js";
 import { findLibraryItem, laborItemLabel } from "./manualLineLabor.js";
-import { buildSupplyQuotePdf, supplyQuoteFileBase } from "../takeoff/supplyQuote.js";
+import { buildSupplyQuotePdf, supplyQuoteFileBase, quoteUnitTotals } from "../takeoff/supplyQuote.js";
 import { readCompanyBranding } from "./branding.js";
 
 /** Library categories that are labor/civil work, not a supply-house buy list. */
@@ -150,7 +150,8 @@ export function buildEstimateSupplyQuote({
       unit: purchasePackage(line)?.unit || line.unit || "",
     });
   }
-  const quantity = rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
+  const byUnit = quoteUnitTotals(rows);
+  const quantity = Object.keys(byUnit).length === 1 ? Object.values(byUnit)[0] : null;
   const name = String(projectName || "").trim()
     || String(fileName || "").replace(/^standalone:/, "").replace(/\.[^.]+$/, "")
     || "Estimate";
@@ -161,9 +162,9 @@ export function buildEstimateSupplyQuote({
     generatedAt: new Date().toISOString(),
     emptyDescription: "No supply-house items yet",
     modelNote: "Model numbers are only listed when entered on the estimate line. Only items selected on the estimate are included.",
-    totalLabel: `Total ${quantity}`,
+    totalLabel: `${rows.length} line items`,
     rows,
-    totals: { quantity, items: rows.length },
+    totals: { quantity, items: rows.length, byUnit },
   };
 }
 

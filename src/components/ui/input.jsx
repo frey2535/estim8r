@@ -11,7 +11,9 @@ const Input = React.forwardRef(({ className, type, ...props }, ref) => {
         className
       )}
       ref={ref}
-      {...props} />)
+      {...props}
+      {...(type === "number" && props.value !== undefined && Number(props.value) === 0 ? { value: "" } : {})}
+      {...(type === "number" && props.value === undefined && props.defaultValue !== undefined && Number(props.defaultValue) === 0 ? { defaultValue: "" } : {})} />)
   );
 })
 Input.displayName = "Input"

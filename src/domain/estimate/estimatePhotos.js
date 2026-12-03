@@ -3,7 +3,7 @@ import { requireSupabase } from "@/api/supabaseClient";
 const DATABASE = "estim8r-estimate-photos";
 const STORE = "photos";
 const MAX_BYTES = 15 * 1024 * 1024;
-const TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
+
 
 function database() {
   return new Promise((resolve, reject) => {
@@ -43,13 +43,13 @@ export async function listEstimatePhotos(estimateId) {
 
 export async function addEstimatePhoto(estimateId, file) {
   if (!estimateId) throw new Error("Save the estimate before adding photos.");
-  if (!TYPES.has(file.type)) throw new Error("Unsupported photo format.");
-  if (file.size > MAX_BYTES) throw new Error("Photos must be 15 MB or smaller.");
+  if (!file.size) throw new Error("The attachment is empty.");
+  if (file.size > MAX_BYTES) throw new Error("Attachments must be 15 MB or smaller.");
   const record = {
     id: crypto.randomUUID(),
     estimateId,
     name: file.name || "Camera photo",
-    mimeType: file.type,
+    mimeType: file.type || "application/octet-stream",
     size: file.size,
     createdAt: new Date().toISOString(),
     description: "",
@@ -123,8 +123,10 @@ export async function syncEstimatePhotos(estimateId) {
     const path = photoPath(context.orgId, estimateId, id);
     const { data, error: downloadError } = await context.client.storage.from(PHOTO_BUCKET).download(path);
     if (downloadError) throw downloadError;
-    const file = new File([data], id, { type: data.type || "image/jpeg" });
-    const record = { id, estimateId, name: id, mimeType: file.type, size: file.size,
+    const remoteItem = (remote || []).find(item => item.name === id);
+    const meta = remoteItem?.metadata || {};
+    const file = new File([data], meta.name || id, { type: data.type || "application/octet-stream" });
+    const record = { id, estimateId, name: file.name, mimeType: file.type, size: file.size,
       createdAt: new Date().toISOString(), description: "", file, syncStatus: "synced" };
     await updateEstimatePhoto(record);
     results.push(record);
@@ -135,7 +137,7 @@ export async function syncEstimatePhotos(estimateId) {
 export async function addAndSyncEstimatePhoto(estimateId, file) {
   const record = await addEstimatePhoto(estimateId, file);
   try { await cloudUpload(record, await photoContext()); }
-  catch (error) { throw new Error(`Photo saved on this device, but cloud sync failed: ${error.message}`); }
+  catch (error) { throw new Error(`Attachment saved on this device, but cloud sync failed: ${error.message}`); }
   return record;
 }
 

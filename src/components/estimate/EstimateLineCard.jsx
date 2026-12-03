@@ -197,12 +197,12 @@ export default function EstimateLineCard({
           </div> : null}
           {editingOpen && row.itemType === "Rental Equipment" ? <div className="mt-2 grid grid-cols-2 gap-3 rounded-md border border-border p-3">
             {[
-              ["Number of days", "rentalDays", 1],
+              ["Number of days", "rentalDays", ""],
               ["Rate per day ($)", "materialUnitCost", 0],
               ["Delivery fee ($)", "deliveryFee", 0],
               ["Pickup fee ($)", "pickupFee", 0],
             ].map(([label, key, fallback]) => <Field key={key} label={label}>
-              <Cell type="number" value={row[key] ?? fallback} set={v => onPatch?.(row.id, key, Math.max(0, Number(v) || 0))} />
+              <Cell type="number" value={row[key] ?? fallback} set={v => onPatch?.(row.id, key, v === "" ? "" : Math.max(0, Number(v) || 0))} />
             </Field>)}
             <p className="col-span-2 font-bold">Total rental cost: {formatMoney(material)}</p>
           </div> : null}
@@ -319,7 +319,7 @@ function Field({ label, children, className = "" }) {
 }
 
 function Cell({ value, set, type = "text", placeholder = "" }) {
-  return <input type={type} step={type === "number" ? "0.01" : undefined} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} className="w-full min-h-[44px] min-w-0 rounded-md border border-input bg-background px-3 py-2 text-base" />;
+  return <input type={type} step={type === "number" ? "0.01" : undefined} value={type === "number" && Number(value) === 0 ? "" : (value ?? "")} placeholder={placeholder} onChange={(e) => set(e.target.value)} className="w-full min-h-[44px] min-w-0 rounded-md border border-input bg-background px-3 py-2 text-base" />;
 }
 
 function Sel({ value, vals, set, placeholder = "" }) {

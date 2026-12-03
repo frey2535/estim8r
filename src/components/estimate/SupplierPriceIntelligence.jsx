@@ -11,6 +11,9 @@ export default function SupplierPriceIntelligence({ lines = [], books = [], onCh
   const [agent,setAgent] = useState("");
   const [received,setReceived] = useState("");
   const [history,setHistory] = useState([]);
+  const [historyPart,setHistoryPart] = useState("");
+  const [historySupplier,setHistorySupplier] = useState("");
+  const [historyAgent,setHistoryAgent] = useState("");
   const [busy,setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -43,7 +46,11 @@ export default function SupplierPriceIntelligence({ lines = [], books = [], onCh
 
   async function loadHistory() {
     try {
-      const {data,error}=await requireSupabase().from("supplier_price_history").select("id,supplier,supplier_agent,part_number,quoted_unit,quoted_price,quote_received_at,quote_reference").order("quote_received_at",{ascending:false}).limit(200);
+      let query=requireSupabase().from("supplier_price_history").select("id,supplier,supplier_agent,part_number,quoted_unit,quoted_price,quote_received_at,quote_reference,quantity,price_basis,currency").order("quote_received_at",{ascending:false});
+      if(historyPart.trim()) query=query.ilike("part_number",historyPart.trim().replace(/[%_]/g,""));
+      if(historySupplier.trim()) query=query.ilike("supplier",historySupplier.trim().replace(/[%_]/g,""));
+      if(historyAgent.trim()) query=query.ilike("supplier_agent",historyAgent.trim().replace(/[%_]/g,""));
+      const {data,error}=await query.limit(200);
       if(error) throw error;
       setHistory(data || []);
     } catch(error) { setStatus(error.message); }
@@ -64,7 +71,7 @@ export default function SupplierPriceIntelligence({ lines = [], books = [], onCh
       <label className="min-w-0"><span className="mb-1 block text-[11px] font-bold text-muted-foreground">CSV price file</span><input type="file" disabled={busy} accept=".csv,text/csv" onChange={(e) => importFile(e.target.files?.[0])} className="block w-full text-xs" /></label>
     </div>
     {status ? <p className="mt-2 text-xs text-muted-foreground">{status}</p> : null}
-    <details className="mt-4"><summary>Company price history</summary><button type="button" onClick={loadHistory} className="rounded border p-2">Load latest prices</button>{history.map(row=><div key={row.id} className="border-b py-2 text-sm">{row.part_number} · {row.supplier} · {money(row.quoted_price)} / {row.quoted_unit}<div>{row.quote_received_at.slice(0,10)} · {row.supplier_agent || "Agent not recorded"} · {row.quote_reference}</div></div>)}</details>
+    <details className="mt-4"><summary>Company price history — compare selling agents</summary><div className="grid gap-2 sm:grid-cols-3"><Input label="Exact part number" value={historyPart} set={setHistoryPart}/><Input label="Supplier" value={historySupplier} set={setHistorySupplier}/><Input label="Selling agent (optional)" value={historyAgent} set={setHistoryAgent}/></div><button type="button" onClick={loadHistory} className="rounded border p-2">Compare recorded prices</button>{history.map(row=><div key={row.id} className="border-b py-2 text-sm">{row.part_number} · {row.supplier} · {money(row.quoted_price)} / {row.quoted_unit}<div>{row.quote_received_at.slice(0,10)} · {row.supplier_agent || "Agent not recorded"} · {row.quote_reference} · Quantity: {row.quantity ?? "unknown"} · Basis: {row.price_basis} · {row.currency}</div></div>)}</details>
     <div className="mt-4 space-y-3">
       {pricedLines.map((line) => {
         const matches = supplierComparison(line, books).slice(0, 4);

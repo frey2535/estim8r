@@ -50,6 +50,7 @@ function blankLine(rate) {
     id: crypto.randomUUID(),
     takeoffKey: "",
     source: "manual",
+    includeOnSupplierQuote: false,
     itemType: "",
     category: "",
     description: "",
@@ -351,6 +352,11 @@ export default function EstimateBuilder() {
     setLines((current) => current.map((line) => {
       if (line.id !== id) return line;
       const next = { ...line, [key]: value, ...(line.scopeGenerated ? { scopeManuallyEdited: true } : {}) };
+      if (key === "customDescription") {
+        const custom = clearLaborPick(next);
+        return { ...custom, description: value, laborMhPerUnit: line.laborItemId ? 0 : line.laborMhPerUnit, laborMhEdited: !line.laborItemId && line.laborMhEdited };
+      }
+      if (key === "rentalEquipment") return { ...next, description: value, unit: "EA", laborMhPerUnit: 0, laborMhEdited: true };
       if (key === "quantity" || key === "unit") next.quantityEdited = true;
       if (key === "laborMhPerUnit") {
         next.laborMhEdited = true;
@@ -368,6 +374,7 @@ export default function EstimateBuilder() {
       if (key === "laborRate") next.laborRateEdited = true;
       if (key === "materialUnitCost") next.materialCostEdited = true;
       if (key === "itemType") {
+        if (value === "Rental Equipment") return { ...clearLaborPick(next), category: "", unit: "EA", rentalDays: 1, deliveryFee: 0, pickupFee: 0, laborMhPerUnit: 0, laborMhEdited: true, materialQuantity: null, purchasePackage: null, includeOnSupplierQuote: false };
         const options = categoriesForType(value, library);
         next.category = options.includes(next.category) ? next.category : "";
         if (!laborPickStillMatches(next, library)) return clearLaborPick(next);
@@ -533,7 +540,7 @@ export default function EstimateBuilder() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-emerald-700 dark:text-emerald-300">Estimate Lines</h2>
-            <p className="text-base text-foreground/80">Choose Type and Category first. Labor item, MH/unit, and Hours follow the picked row. Conduit qty is stick count (× 10') unless the unit is LF. The supply-house sheet updates as you type.</p>
+            <p className="text-base text-foreground/80">Choose Type and Category first. Labor item, MH/unit, and Hours follow the picked row. Conduit qty is stick count (× 10') unless the unit is LF. Check Add to supplier quote on each item you want exported.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex min-h-[44px] items-center gap-2 rounded-lg border border-border px-3 text-base font-semibold">

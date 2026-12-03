@@ -1,3 +1,4 @@
+import { RENTAL_EQUIPMENT } from "./rentalEquipment.js";
 import { AUDITED_LABOR_ITEMS } from "../labor/auditedLibrary.js";
 
 function norm(value) {
@@ -26,6 +27,7 @@ export const LINE_TYPES = [
   "Gear",
   "Box",
   "Equipment",
+  "Rental Equipment",
   "Fire alarm",
   "Low voltage",
   "Labor",
@@ -227,6 +229,7 @@ export function laborItemsForLine(items = [], line = {}) {
 export function categoriesForType(type, items) {
   const wanted = String(type || "").trim();
   if (!wanted) return [];
+  if (wanted === "Rental Equipment") return Object.keys(RENTAL_EQUIPMENT);
   const labels = new Set();
   for (const item of catalogItems(items)) {
     if (!lineTypesForLibraryItem(item).includes(wanted)) continue;

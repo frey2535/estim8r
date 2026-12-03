@@ -1,6 +1,6 @@
 function clean(value) { return String(value ?? "").trim(); }
 function key(value) { return clean(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
-function money(value) { const n = Number(value); return Number.isFinite(n) && n >= 0 ? n : null; }
+function money(value) { if (!clean(value)) return null; const n = Number(clean(value).replace(/[$,]/g, "")); return Number.isFinite(n) && n >= 0 ? n : null; }
 
 /**
  * @param {any} text
@@ -79,4 +79,14 @@ function parseCsv(text) {
   }
   row.push(cell); if (row.some((v) => clean(v))) rows.push(row);
   return rows;
+}
+
+/** Exact part and compatible pricing unit only; never apply fuzzy matches automatically. */
+export function exactQuoteOffer(line, rows) {
+  const part = clean(line.model || line.modelNumber || line.catalogNumber).toUpperCase();
+  const normalizeUnit = value => ({EACH:"EA",FT:"LF",FEET:"LF"}[clean(value).toUpperCase()] || clean(value).toUpperCase());
+  const unit = normalizeUnit(line.unit);
+  if (!part || !unit) return null;
+  const matches = rows.filter(row => clean(row.model).toUpperCase() === part && normalizeUnit(row.unit) === unit && row.unitCost != null);
+  return matches.length === 1 ? matches[0] : null;
 }

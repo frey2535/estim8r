@@ -1,23 +1,60 @@
 import { formatMoney } from "@/domain/estimate/formatMoney";
 import React, { useState } from "react";
-import { parseSupplierPriceCsv, supplierComparison } from "@/domain/estimate/supplierPriceIntelligence";
+import { parseSupplierPriceCsv, supplierComparison, exactQuoteOffer } from "@/domain/estimate/supplierPriceIntelligence";
+
+import { requireSupabase } from "@/api/supabaseClient";
 
 export default function SupplierPriceIntelligence({ lines = [], books = [], onChange, onApplyPrice }) {
   const [supplier, setSupplier] = useState("");
   const [effectiveDate, setEffectiveDate] = useState("");
   const [reference, setReference] = useState("");
+  const [agent,setAgent] = useState("");
+  const [received,setReceived] = useState("");
+  const [history,setHistory] = useState([]);
+  const [historyPart,setHistoryPart] = useState("");
+  const [historySupplier,setHistorySupplier] = useState("");
+  const [historyAgent,setHistoryAgent] = useState("");
+  const [busy,setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
   async function importFile(file) {
-    if (!file) return;
+    if (!file || busy) return;
+    if (!supplier.trim() || !received) { setStatus("Enter supplier and date received first."); return; }
+    setBusy(true);
     try {
       const text = await file.text();
       const rows = parseSupplierPriceCsv(text, { supplier, effectiveDate, reference });
+      if (!rows.length || rows.some(row=>!row.model || !row.unit)) throw new Error("Every imported row needs a part number, unit and valid price.");
+      const client = requireSupabase();
+      const {data:{user}} = await client.auth.getUser();
+      if (!user) throw new Error("Sign in required");
+      const {data:profile,error:profileError} = await client.from("profiles").select("org_id").eq("id",user.id).single();
+      if(profileError || !profile?.org_id) throw new Error("Company membership required");
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([supplier.trim().toUpperCase(),reference.trim(),received,text])))),b=>b.toString(16).padStart(2,"0")).join("");
+      const records = rows.map((row,i)=>({org_id:profile.org_id,supplier:supplier.trim(),supplier_agent:agent.trim(),quote_reference:reference,quote_received_at:new Date(received+"T12:00:00").toISOString(),quote_date:effectiveDate || null,part_number:row.model,description:row.description,quoted_unit:row.unit,quoted_price:row.unitCost,source_file:file.name,source_hash:hash,source_row:i+1}));
+      const {error} = await client.from("supplier_price_history").upsert(records,{onConflict:"org_id,source_hash,source_row",ignoreDuplicates:true});
+      if(error) throw error;
+      let applied=0;
+      for(const line of lines) {
+        const match=exactQuoteOffer(line,rows);
+        if(match) { onApplyPrice?.(line,match); applied++; }
+      }
       onChange?.([{ id: crypto.randomUUID(), supplier, effectiveDate, reference, fileName: file.name, importedAt: new Date().toISOString(), rows }, ...books]);
-      setStatus("Imported " + rows.length + " supplier price rows from " + file.name + ".");
-    } catch (error) { setStatus(error.message || "Could not import supplier prices."); }
+      setStatus("Saved "+rows.length+" quoted prices; updated "+applied+" exact estimate matches. Review remaining lines.");
+    } catch (error) { setStatus(error.message || "Could not import supplier prices."); } finally { setBusy(false); }
   }
 
+  async function loadHistory() {
+    try {
+      let query=requireSupabase().from("supplier_price_history").select("id,supplier,supplier_agent,part_number,quoted_unit,quoted_price,quote_received_at,quote_reference,quantity,price_basis,currency").order("quote_received_at",{ascending:false});
+      if(historyPart.trim()) query=query.ilike("part_number",historyPart.trim().replace(/[%_]/g,""));
+      if(historySupplier.trim()) query=query.ilike("supplier",historySupplier.trim().replace(/[%_]/g,""));
+      if(historyAgent.trim()) query=query.ilike("supplier_agent",historyAgent.trim().replace(/[%_]/g,""));
+      const {data,error}=await query.limit(200);
+      if(error) throw error;
+      setHistory(data || []);
+    } catch(error) { setStatus(error.message); }
+  }
   const pricedLines = lines.filter((line) => line.description || line.model);
   return <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
     <div>
@@ -27,11 +64,14 @@ export default function SupplierPriceIntelligence({ lines = [], books = [], onCh
     </div>
     <div className="mt-4 grid gap-2 md:grid-cols-4">
       <Input label="Supplier" value={supplier} set={setSupplier} placeholder="Supplier name" />
+      <Input label="Sales representative" value={agent} set={setAgent} />
+      <Input label="Date received" type="date" value={received} set={setReceived} />
       <Input label="Effective date" type="date" value={effectiveDate} set={setEffectiveDate} />
       <Input label="Quote / reference" value={reference} set={setReference} placeholder="Quote #" />
-      <label className="min-w-0"><span className="mb-1 block text-[11px] font-bold text-muted-foreground">CSV price file</span><input type="file" accept=".csv,text/csv" onChange={(e) => importFile(e.target.files?.[0])} className="block w-full text-xs" /></label>
+      <label className="min-w-0"><span className="mb-1 block text-[11px] font-bold text-muted-foreground">CSV price file</span><input type="file" disabled={busy} accept=".csv,text/csv" onChange={(e) => importFile(e.target.files?.[0])} className="block w-full text-xs" /></label>
     </div>
     {status ? <p className="mt-2 text-xs text-muted-foreground">{status}</p> : null}
+    <details className="mt-4"><summary>Company price history — compare selling agents</summary><div className="grid gap-2 sm:grid-cols-3"><Input label="Exact part number" value={historyPart} set={setHistoryPart}/><Input label="Supplier" value={historySupplier} set={setHistorySupplier}/><Input label="Selling agent (optional)" value={historyAgent} set={setHistoryAgent}/></div><button type="button" onClick={loadHistory} className="rounded border p-2">Compare recorded prices</button>{history.map(row=><div key={row.id} className="border-b py-2 text-sm">{row.part_number} · {row.supplier} · {money(row.quoted_price)} / {row.quoted_unit}<div>{row.quote_received_at.slice(0,10)} · {row.supplier_agent || "Agent not recorded"} · {row.quote_reference} · Quantity: {row.quantity ?? "unknown"} · Basis: {row.price_basis} · {row.currency}</div></div>)}</details>
     <div className="mt-4 space-y-3">
       {pricedLines.map((line) => {
         const matches = supplierComparison(line, books).slice(0, 4);

@@ -356,7 +356,7 @@ export default function EstimateBuilder() {
         const custom = clearLaborPick(next);
         return { ...custom, description: value, laborMhPerUnit: line.laborItemId ? 0 : line.laborMhPerUnit, laborMhEdited: !line.laborItemId && line.laborMhEdited };
       }
-      if (key === "rentalEquipment") return { ...next, description: value, unit: "DAY", laborMhPerUnit: 0, laborMhEdited: true };
+      if (key === "rentalEquipment") return { ...next, description: value, unit: "EA", laborMhPerUnit: 0, laborMhEdited: true };
       if (key === "quantity" || key === "unit") next.quantityEdited = true;
       if (key === "laborMhPerUnit") {
         next.laborMhEdited = true;
@@ -374,7 +374,7 @@ export default function EstimateBuilder() {
       if (key === "laborRate") next.laborRateEdited = true;
       if (key === "materialUnitCost") next.materialCostEdited = true;
       if (key === "itemType") {
-        if (value === "Rental Equipment") return { ...clearLaborPick(next), category: "", unit: "DAY", laborMhPerUnit: 0, laborMhEdited: true, materialQuantity: null, purchasePackage: null, includeOnSupplierQuote: false };
+        if (value === "Rental Equipment") return { ...clearLaborPick(next), category: "", unit: "EA", rentalDays: 1, deliveryFee: 0, pickupFee: 0, laborMhPerUnit: 0, laborMhEdited: true, materialQuantity: null, purchasePackage: null, includeOnSupplierQuote: false };
         const options = categoriesForType(value, library);
         next.category = options.includes(next.category) ? next.category : "";
         if (!laborPickStillMatches(next, library)) return clearLaborPick(next);

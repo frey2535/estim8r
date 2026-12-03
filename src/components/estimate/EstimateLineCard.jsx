@@ -1,3 +1,4 @@
+import { RENTAL_EQUIPMENT } from "@/domain/estimate/rentalEquipment";
 import { materialQuantity, purchasePackage } from "@/domain/estimate/materialQuantity";
 import { formatMoney } from "@/domain/estimate/formatMoney";
 import React, { useState } from "react";
@@ -23,7 +24,7 @@ import { WORK_CATEGORY_ORDER, workCategoryForEstimateLine } from "@/domain/estim
 import { MATERIAL_PRICE_SOURCES, appendMaterialPriceHistory, materialPriceStatus } from "@/domain/estimate/materialPricing";
 import MaterialPriceHistory from "@/components/estimate/MaterialPriceHistory";
 
-const UNITS = ["STICK", "EA", "LF", "SF", "FT", "100 LF", "1000 LF", "HR", "DAY", "LOT"];
+const UNITS = ["WEEK", "MONTH", "SHIFT", "STICK", "EA", "LF", "SF", "FT", "100 LF", "1000 LF", "HR", "DAY", "LOT"];
 
 export default function EstimateLineCard({
   row,
@@ -149,6 +150,10 @@ export default function EstimateLineCard({
             </div>
           </div>
 
+          <label className="mt-2 flex min-h-[36px] items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={row.includeOnSupplierQuote === true} onChange={e => onPatch?.(row.id, "includeOnSupplierQuote", e.target.checked)} />
+            Add to supplier quote
+          </label>
           {showNoticeText ? (
             <p className={`mt-1 text-[11px] ${notice.tone === "unmatched" ? "font-semibold text-amber-800 dark:text-amber-200" : "text-muted-foreground"}`}>
               {notice.text}
@@ -168,7 +173,8 @@ export default function EstimateLineCard({
               />
             </Field>
             <div className="min-w-0 min-[480px]:col-span-2 lg:col-span-2">
-              <span className="mb-1 block text-sm font-bold text-foreground">Labor item</span>
+              <span className="mb-1 block text-sm font-bold text-foreground">{row.itemType === "Rental Equipment" ? "Rental equipment" : "Labor item"}</span>
+              {row.itemType === "Rental Equipment" ? <Sel value={row.rentalEquipment || ""} vals={RENTAL_EQUIPMENT[row.category] || Object.values(RENTAL_EQUIPMENT).flat()} set={v => onPatch?.(row.id, "rentalEquipment", v)} placeholder="Choose rental equipment" /> : <>
               <LaborItemPicker
                 items={library}
                 value={row.laborItemId}
@@ -176,9 +182,10 @@ export default function EstimateLineCard({
                 category={row.category}
                 placeholder={laborPickerPlaceholder(row)}
                 onSelect={(item) => onPickLabor?.(row, item)}
-              />
+              /></>}
+              <Cell value={row.description || ""} set={v => onPatch?.(row.id, "customDescription", v)} placeholder={row.itemType === "Rental Equipment" ? "Equipment size / custom rental" : "Or type custom labor item"} />
             </div>
-            <Field label="Installation quantity">
+            <Field label={row.itemType === "Rental Equipment" ? "Rental quantity (equipment × periods)" : "Installation quantity"}>
               <Cell type="number" value={row.quantity} set={(v) => onPatch?.(row.id, "quantity", v)} />
             </Field>
             <Field label="Unit">
@@ -237,7 +244,7 @@ export default function EstimateLineCard({
                 <Field label="Labor $/hr">
                   <Cell type="number" value={row.laborRate} set={(v) => onPatch?.(row.id, "laborRate", v)} />
                 </Field>
-                <Field label="Material $/unit">
+                <Field label={row.itemType === "Rental Equipment" ? "Rental cost per unit / period" : "Material $/unit"}>
                   <Cell type="number" value={row.materialUnitCost} set={(v) => onPatch?.(row.id, "materialUnitCost", v)} />
                 </Field>
                 <Field label="Price source">

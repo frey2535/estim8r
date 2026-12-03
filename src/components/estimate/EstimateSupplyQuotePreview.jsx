@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Download, Eye } from "lucide-react";
+import { Download, Eye, Mail } from "lucide-react";
 import { GlobalWorkerOptions } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.mjs?url";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -16,6 +16,7 @@ import {
   supplyQuotePreviewKey,
 } from "@/domain/estimate/estimateSupplyQuote";
 import { downloadBlob } from "@/domain/estimate/projectDocuments";
+import { requireSupabase } from "@/api/supabaseClient";
 import { getPdfDocument } from "@/lib/pdf-document";
 
 if (!GlobalWorkerOptions.workerSrc) {
@@ -62,6 +63,34 @@ export default function EstimateSupplyQuotePreview({ quote }) {
   const [pages, setPages] = useState([]);
   const [retry, setRetry] = useState(0);
   const requestRef = useRef(0);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [recipient, setRecipient] = useState("");
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendStatus, setSendStatus] = useState("");
+  const sendLock = useRef(false);
+  const sendAttempt = useRef(null);
+
+  async function sendQuote(event) {
+    event.preventDefault();
+    if (!blob || status !== "ready" || sendLock.current) return;
+    sendLock.current = true;
+    setSending(true);
+    setSendStatus("");
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const pdf = btoa(binary);
+      const fingerprint = JSON.stringify([recipient, subject, message, fileName, pdf]);
+      if (sendAttempt.current?.fingerprint !== fingerprint) sendAttempt.current = { fingerprint, id: crypto.randomUUID() };
+      const {data, error} = await requireSupabase().functions.invoke("send-supplier-quote", {body:{to:recipient.trim(),subject,message,filename:fileName,pdf,requestId:sendAttempt.current.id}});
+      if (error || !data?.id) throw new Error(data?.error || error?.message || "Email not accepted");
+      setSendStatus("Submitted to Resend. Delivery is not yet confirmed. Reference: " + data.id);
+    } catch (error) { setSendStatus("Send failed: " + error.message); }
+    finally { sendLock.current = false; setSending(false); }
+  }
 
   const previewKey = supplyQuotePreviewKey(quote);
 
@@ -184,10 +213,19 @@ export default function EstimateSupplyQuotePreview({ quote }) {
               </div>
             ) : null}
           </div>
+          {emailOpen && <form onSubmit={sendQuote} className="max-h-[45vh] overflow-auto space-y-2 border-t p-4">
+            <label className="block text-sm">Supplier email<input required type="email" value={recipient} disabled={sending} onChange={e=>setRecipient(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
+            <label className="block text-sm">Subject<input required maxLength={200} value={subject} disabled={sending} onChange={e=>setSubject(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
+            <label className="block text-sm">Message<textarea maxLength={10000} value={message} disabled={sending} onChange={e=>setMessage(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
+            <p className="text-xs">Attached: {fileName}</p>
+            <button type="submit" disabled={sending || !blob || status !== "ready" || sendStatus.startsWith("Submitted")} className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50">{sending ? "Sending..." : "Send quote request"}</button>
+            <p role="status" className="text-sm">{sendStatus}</p>
+          </form>}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
             <p className="text-xs text-muted-foreground">
               Live from Estimate Lines. Labor-only catalog rows are left off this quote.
             </p>
+            <button type="button" disabled={!blob || sending || status !== "ready"} onClick={() => { if (!emailOpen) { setSubject("Request for Material Quote - " + quote.projectName); setMessage("Please provide pricing, availability and lead times for the attached material list. Thank you."); } setEmailOpen(!emailOpen); }} className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-bold"><Mail size={16}/>Send to Supplier</button>
             <button
               type="button"
               data-testid="download-supply-quote-pdf-from-preview"

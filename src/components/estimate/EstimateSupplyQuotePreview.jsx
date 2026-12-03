@@ -83,6 +83,21 @@ export default function EstimateSupplyQuotePreview({ quote }) {
       setContacts(c.data || []); setHistory(h.data || []);
     } catch(error) { setSendStatus(error.message); }
   }
+  async function refreshDelivery() {
+    try {
+      const {data,error} = await requireSupabase().functions.invoke("send-supplier-quote",{body:{action:"refresh"}});
+      if(error) throw error;
+      await loadEmailRecords();
+      setSendStatus(data.failed ? "Some delivery statuses could not be retrieved. Check Resend key permissions." : "Delivery history refreshed.");
+    } catch(error) { setSendStatus("Tracking refresh failed: "+error.message); }
+  }
+  async function downloadSentQuote(id) {
+    try {
+      const {data,error} = await requireSupabase().from("supplier_quote_emails").select("pdf,filename").eq("id",id).single();
+      if(error || !data) throw new Error("Could not retrieve sent PDF");
+      downloadBlob(new Blob([Uint8Array.from(atob(data.pdf),c=>c.charCodeAt(0))],{type:"application/pdf"}),data.filename);
+    } catch(error) { setSendStatus(error.message); }
+  }
   async function saveContact() {
     try {
       const client = requireSupabase();
@@ -243,12 +258,12 @@ export default function EstimateSupplyQuotePreview({ quote }) {
             <label className="block text-sm">Saved supplier<select disabled={sending} value={contacts.find(c=>c.email===recipient)?.id || ""} onChange={e=>{setRecipient(contacts.find(c=>c.id===e.target.value)?.email || "");setSendStatus("");}} className="block w-full rounded border bg-background p-2"><option value="">Enter email manually</option>{contacts.map(c=><option key={c.id} value={c.id}>{c.name} — {c.email}</option>)}</select></label>
             <label className="block text-sm">Supplier email<input required type="email" value={recipient} disabled={sending} onChange={e=>{setRecipient(e.target.value);setSendStatus("");}} className="block w-full rounded border bg-background p-2"/></label>
             <div className="flex gap-2"><input aria-label="Supplier name" placeholder="Supplier name" value={contactName} onChange={e=>setContactName(e.target.value)} className="min-w-0 flex-1 rounded border bg-background p-2"/><button type="button" disabled={sending || !contactName.trim() || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)} onClick={saveContact} className="rounded border px-2">Save contact</button></div>
-            <label className="block text-sm">Subject<input required maxLength={200} value={subject} disabled={sending} onChange={e=>setSubject(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
-            <label className="block text-sm">Message<textarea maxLength={10000} value={message} disabled={sending} onChange={e=>setMessage(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
+            <label className="block text-sm">Subject<input required maxLength={200} value={subject} disabled={sending} onChange={e=>{setSubject(e.target.value);setSendStatus("");}} className="block w-full rounded border bg-background p-2"/></label>
+            <label className="block text-sm">Message<textarea maxLength={10000} value={message} disabled={sending} onChange={e=>{setMessage(e.target.value);setSendStatus("");}} className="block w-full rounded border bg-background p-2"/></label>
             <p className="text-xs">Attached: {fileName}</p>
             <button type="submit" disabled={sending || !blob || status !== "ready" || sendStatus.startsWith("Submitted")} className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50">{sending ? "Sending..." : "Send quote request"}</button>
             <p role="status" className="text-sm">{sendStatus}</p>
-            <details><summary>Recent company quote emails</summary>{history.map(h=><div key={h.id} className="border-t py-2 text-xs">{h.recipient} · {h.status} · {new Date(h.created_at).toLocaleString()}<div>{h.subject}</div></div>)}</details>
+            <details><summary>Recent company quote emails</summary><button type="button" disabled={sending} onClick={refreshDelivery} className="rounded border px-2 py-1">Refresh delivery status</button>{history.map(h=><div key={h.id} className="border-t py-2 text-xs">{h.recipient} · {h.status} · {new Date(h.created_at).toLocaleString()}<div>{h.subject}</div><button type="button" onClick={()=>downloadSentQuote(h.id)} className="underline">View saved PDF (download)</button></div>)}</details>
           </form>}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
             <p className="text-xs text-muted-foreground">

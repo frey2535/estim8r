@@ -69,6 +69,31 @@ export default function EstimateSupplyQuotePreview({ quote }) {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [sendStatus, setSendStatus] = useState("");
+  const [contacts,setContacts] = useState([]);
+  const [contactName,setContactName] = useState("");
+  const [history,setHistory] = useState([]);
+  async function loadEmailRecords() {
+    try {
+      const client = requireSupabase();
+      const [c,h] = await Promise.all([
+        client.from("supplier_quote_contacts").select("id,name,email").order("name"),
+        client.from("supplier_quote_emails").select("id,recipient,subject,filename,status,created_at").order("created_at",{ascending:false}).limit(50)
+      ]);
+      if(c.error || h.error) throw new Error("Could not load supplier contacts or history");
+      setContacts(c.data || []); setHistory(h.data || []);
+    } catch(error) { setSendStatus(error.message); }
+  }
+  async function saveContact() {
+    try {
+      const client = requireSupabase();
+      const {data:{user}} = await client.auth.getUser();
+      const {data:profile,error} = await client.from("profiles").select("org_id").eq("id",user.id).single();
+      if(error || !profile?.org_id) throw new Error("Company membership required");
+      const result = await client.from("supplier_quote_contacts").upsert({org_id:profile.org_id,name:contactName.trim(),email:recipient.trim().toLowerCase()},{onConflict:"org_id,email"});
+      if(result.error) throw result.error;
+      await loadEmailRecords();
+    } catch(error) { setSendStatus(error.message); }
+  }
   const sendLock = useRef(false);
   const sendAttempt = useRef(null);
 
@@ -87,6 +112,7 @@ export default function EstimateSupplyQuotePreview({ quote }) {
       if (sendAttempt.current?.fingerprint !== fingerprint) sendAttempt.current = { fingerprint, id: crypto.randomUUID() };
       const {data, error} = await requireSupabase().functions.invoke("send-supplier-quote", {body:{to:recipient.trim(),subject,message,filename:fileName,pdf,requestId:sendAttempt.current.id}});
       if (error || !data?.id) throw new Error(data?.error || error?.message || "Email not accepted");
+      await loadEmailRecords();
       setSendStatus("Submitted to Resend. Delivery is not yet confirmed. Reference: " + data.id);
     } catch (error) { setSendStatus("Send failed: " + error.message); }
     finally { sendLock.current = false; setSending(false); }
@@ -214,18 +240,21 @@ export default function EstimateSupplyQuotePreview({ quote }) {
             ) : null}
           </div>
           {emailOpen && <form onSubmit={sendQuote} className="max-h-[45vh] overflow-auto space-y-2 border-t p-4">
-            <label className="block text-sm">Supplier email<input required type="email" value={recipient} disabled={sending} onChange={e=>setRecipient(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
+            <label className="block text-sm">Saved supplier<select disabled={sending} value={contacts.find(c=>c.email===recipient)?.id || ""} onChange={e=>{setRecipient(contacts.find(c=>c.id===e.target.value)?.email || "");setSendStatus("");}} className="block w-full rounded border bg-background p-2"><option value="">Enter email manually</option>{contacts.map(c=><option key={c.id} value={c.id}>{c.name} — {c.email}</option>)}</select></label>
+            <label className="block text-sm">Supplier email<input required type="email" value={recipient} disabled={sending} onChange={e=>{setRecipient(e.target.value);setSendStatus("");}} className="block w-full rounded border bg-background p-2"/></label>
+            <div className="flex gap-2"><input aria-label="Supplier name" placeholder="Supplier name" value={contactName} onChange={e=>setContactName(e.target.value)} className="min-w-0 flex-1 rounded border bg-background p-2"/><button type="button" disabled={sending || !contactName.trim() || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)} onClick={saveContact} className="rounded border px-2">Save contact</button></div>
             <label className="block text-sm">Subject<input required maxLength={200} value={subject} disabled={sending} onChange={e=>setSubject(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
             <label className="block text-sm">Message<textarea maxLength={10000} value={message} disabled={sending} onChange={e=>setMessage(e.target.value)} className="block w-full rounded border bg-background p-2"/></label>
             <p className="text-xs">Attached: {fileName}</p>
             <button type="submit" disabled={sending || !blob || status !== "ready" || sendStatus.startsWith("Submitted")} className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50">{sending ? "Sending..." : "Send quote request"}</button>
             <p role="status" className="text-sm">{sendStatus}</p>
+            <details><summary>Recent company quote emails</summary>{history.map(h=><div key={h.id} className="border-t py-2 text-xs">{h.recipient} · {h.status} · {new Date(h.created_at).toLocaleString()}<div>{h.subject}</div></div>)}</details>
           </form>}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
             <p className="text-xs text-muted-foreground">
               Live from Estimate Lines. Labor-only catalog rows are left off this quote.
             </p>
-            <button type="button" disabled={!blob || sending || status !== "ready"} onClick={() => { if (!emailOpen) { setSubject("Request for Material Quote - " + quote.projectName); setMessage("Please provide pricing, availability and lead times for the attached material list. Thank you."); } setEmailOpen(!emailOpen); }} className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-bold"><Mail size={16}/>Send to Supplier</button>
+            <button type="button" disabled={!blob || sending || status !== "ready"} onClick={() => { if (!emailOpen) { void loadEmailRecords(); setSubject("Request for Material Quote - " + quote.projectName); setMessage("Please provide pricing, availability and lead times for the attached material list. Thank you."); } setEmailOpen(!emailOpen); }} className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-bold"><Mail size={16}/>Send to Supplier</button>
             <button
               type="button"
               data-testid="download-supply-quote-pdf-from-preview"

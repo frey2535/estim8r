@@ -5,7 +5,7 @@ import { parseSupplierQuoteText } from "@/domain/estimate/supplierQuoteExtractio
 import { requireSupabase } from "@/api/supabaseClient";
 import { addEstimatePhoto, deleteSyncedEstimatePhoto, listEstimatePhotos, syncEstimatePhotos, updateEstimatePhoto } from "@/domain/estimate/estimatePhotos";
 
-export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySupplierQuote }) {
+export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }) {
   const galleryRef = useRef(null);
   const cameraRef = useRef(null);
   const [photos, setPhotos] = useState([]);

@@ -1,4 +1,7 @@
 name: Estim8r CI
+# Estimate workflow tests cover rental equipment markup, PDF totals and persistence.
+# Re-run validation after the rental fee test expectations were aligned with current fee calculations.
+# PDF regression tests isolate customer-visible totals and preview changes with rental rows.
 
 on:
   pull_request:
@@ -40,6 +43,12 @@ jobs:
         run: node src/domain/takeoff/pottsvilleAccuracy.test.js
       - name: Takeoff pinch viewport math
         run: node src/lib/sheetViewport.test.js
+      - name: Estimate totals and markup
+        run: node src/domain/estimate/projectDocuments.test.js
+      - name: Estimate PDF and presentation
+        run: node src/domain/estimate/estimatePdf.test.js
+      - name: Estimate save and reopen
+        run: node src/domain/estimate/estimateStore.test.js
       - name: Lint
         run: npm run lint
       - name: Typecheck diagnostics

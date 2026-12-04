@@ -53,7 +53,7 @@ export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySup
             const {data:profile,error:profileError}=await client.from("profiles").select("org_id").eq("id",user.id).single();
             if(profileError||!profile?.org_id) throw new Error("Company membership required.");
             const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(await file.arrayBuffer()))),b=>b.toString(16).padStart(2,"0")).join("");
-            const records=rows.map((row,i)=>({org_id:profile.org_id,supplier:supplier.trim(),supplier_agent:agent.trim()||null,quote_reference:reference,quote_received_at:new Date(received+"T12:00:00").toISOString(),quote_date:received,part_number:row.model,description:row.description,quoted_unit:row.unit,quoted_price:row.unitCost,source_file:file.name,source_hash:hash,source_row:i+1}));
+            const records=rows.map((row,i)=>({org_id:profile.org_id,supplier:supplier.trim(),supplier_agent:agent.trim()||null,quote_reference:reference,quote_received_at:new Date(received+"T12:00:00").toISOString(),quote_date:received,part_number:row.model,description:row.description,quoted_unit:row.unit,quoted_price:row.unitCost,quantity:row.quantity,source_file:file.name,source_hash:hash,source_row:i+1}));
             const {error}=await client.from("supplier_price_history").upsert(records,{onConflict:"org_id,source_hash,source_row",ignoreDuplicates:true});
             if(error) throw error;
             let applied=0;

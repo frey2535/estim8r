@@ -1,6 +1,7 @@
 export const DEFAULT_VISIBLE_TOTALS = {
   material: true,
   rentalEquipment: true,
+  rentalEquipmentMarkup: false,
   materialMarkup: false,
   labor: true,
   contingency: false,
@@ -13,6 +14,7 @@ export const DEFAULT_VISIBLE_TOTALS = {
 export const TOTAL_OPTIONS = [
   { key: "material", label: "Material Total" },
   { key: "rentalEquipment", label: "Rental Equipment" },
+  { key: "rentalEquipmentMarkup", label: "Rental equipment markup" },
   { key: "materialMarkup", label: "Material markup" },
   { key: "labor", label: "Labor Total" },
   { key: "contingency", label: "Contingency" },

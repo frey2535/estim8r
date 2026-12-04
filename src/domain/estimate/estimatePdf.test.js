@@ -70,6 +70,7 @@ assert(presentation.includeTotalsCard === false, "totals card stays off the cust
 assert(presentation.totalsCard.length === 0, "default presentation has no totals card rows");
 assert(includeTotalsCard({}) === false, "existing estimates do not include the totals card");
 assert(resolveVisibleTotals({}).materialMarkup === false, "existing estimates hide the material markup line");
+assert(resolveVisibleTotals({}).rentalEquipmentMarkup === false, "existing estimates hide the rental markup breakdown line");
 assert(resolveVisibleTotals({ visibleTotals: { material: true } }).materialMarkup === false, "saved totals without the key stay hidden");
 assert(!("crew" in presentation), "presentation omits crew");
 assert(!("factors" in presentation), "presentation omits productivity factors");
@@ -148,6 +149,7 @@ const rentalGrossOnly = estimatePresentation({
   visibleTotals: { rentalEquipment: true, total: true },
 });
 assert.equal(rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value, 110, "rental total includes markup when markup breakdown is hidden");
+assert.equal(rentalGrossOnly.lines[0].amount + rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value, rentalGrossOnly.grandTotal, "combined line plus gross rental total reconciles to grand total");
 assert.equal(rentalGrossOnly.lines[0].amount, 0, "rental-only non-itemized estimate has no unrelated combined line balance");
 assert.equal(rentalGrossOnly.subtotal, 0, "rental-only PDF subtotal remains the combined-line subtotal");
 const rentalSplit = estimatePresentation({

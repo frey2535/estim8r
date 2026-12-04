@@ -18,7 +18,6 @@ function sameMaterial(line, quote) {
  */
 export function reconcileSupplierQuote(lines, quoteRows, { makeLine, supplier="", agent="", reference="", received="" }={}) {
   const next=(lines || []).map(line=>({...line}));
-  const matchedQuoteIndexes=new Set();
   const results={updated:0,added:0,unmatched:[]};
   for(const quote of quoteRows || []) {
     const quoteUnit=normalizeSupplierUnit(quote.unit);
@@ -36,7 +35,6 @@ export function reconcileSupplierQuote(lines, quoteRows, { makeLine, supplier=""
         materialPriceMeta:{...(line.materialPriceMeta||{}),sourceType:"Supplier quote",supplier,reference,effectiveDate:received,agent},
         materialPriceHistory:[...(line.materialPriceHistory||[]),{supplier,agent,reference,effectiveDate:received,unit:quoteUnit,unitCost:Number(quote.unitCost),quantity:quote.quantity??null,capturedAt:new Date().toISOString()}],
       };
-      matchedQuoteIndexes.add(quote);
       results.updated++;
     } else {
       const duplicate=next.some(line=>sameMaterial(line,quote) && normalizeSupplierUnit(line.unit)===quoteUnit);

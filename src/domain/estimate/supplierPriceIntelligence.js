@@ -13,8 +13,11 @@ export function parseSupplierPriceCsv(text, { supplier = "", effectiveDate = "",
   const col = (...names) => headers.findIndex((h) => names.includes(h));
   const description = col("description", "item description", "product description", "item");
   const model = col("model", "model number", "catalog", "catalog number", "sku", "part number");
-  const price = col("price", "unit price", "unit cost", "cost", "net price");
-  const unit = col("unit", "uom");
+  const price = col("price", "unit price", "unit cost", "cost", "net price", "each price");
+  const unit = col("unit", "uom", "unit of measure", "selling unit", "price unit");
+  const quantity = col("quantity", "qty", "quoted quantity", "order quantity");
+  const unitPrice = col("unit price", "unit cost", "net unit price", "each price", "price per unit");
+  const extended = col("extended price", "extended amount", "line total", "total price", "amount");
   if (price < 0 || (description < 0 && model < 0)) throw new Error("CSV needs a description or model/SKU column and a unit price/cost column.");
   return rows.slice(1).map((row, index) => ({
     id: "supplier-price-" + index + "-" + key(row[model] || row[description]),
@@ -23,8 +26,10 @@ export function parseSupplierPriceCsv(text, { supplier = "", effectiveDate = "",
     reference: clean(reference),
     description: description >= 0 ? clean(row[description]) : "",
     model: model >= 0 ? clean(row[model]) : "",
-    unit: unit >= 0 ? clean(row[unit]) : "",
-    unitCost: money(row[price]),
+    unit: unit >= 0 ? normalizeSupplierUnit(row[unit]) : "",
+    quantity: quantity >= 0 ? money(row[quantity]) : null,
+    unitCost: money(row[unitPrice >= 0 ? unitPrice : price]),
+    extendedPrice: extended >= 0 ? money(row[extended]) : null,
   })).filter((row) => row.unitCost != null && (row.description || row.model));
 }
 

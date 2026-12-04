@@ -674,6 +674,7 @@ export default function EstimateBuilder() {
           </div>
           <div className="mt-4">
             {visibleTotals.material ? <Sum label="Material Total" value={totals.material} /> : null}
+            {visibleTotals.rentalEquipment ? <Sum label="Rental Equipment" value={totals.rentalEquipment} /> : null}
             {visibleTotals.materialMarkup ? <Sum label="Material markup" value={totals.materialMarkup || 0} /> : null}
             {visibleTotals.labor ? <Sum label="Labor Total" value={totals.labor} /> : null}
             {visibleTotals.overhead ? <Sum label="Overhead" value={oh} /> : null}

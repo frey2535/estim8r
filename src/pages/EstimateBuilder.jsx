@@ -41,6 +41,7 @@ import SupplierPriceIntelligence from "@/components/estimate/SupplierPriceIntell
 import LiveSupplierCatalog from "@/components/estimate/LiveSupplierCatalog";
 import EstimateQualityGate from "@/components/estimate/EstimateQualityGate";
 import { applySupplierOfferToLine, LIVE_CATALOG_SOURCE_TYPE } from "@/domain/estimate/liveSupplierCatalog";
+import { reconcileSupplierQuote } from "@/domain/estimate/reconcileSupplierQuote";
 import CompanyLogo from "@/components/estimate/CompanyLogo";
 import LogoStretchControls from "@/components/estimate/LogoStretchControls";
 import { readCompanyBranding, writeCompanyBranding } from "@/domain/estimate/branding";
@@ -115,6 +116,8 @@ export default function EstimateBuilder() {
   const [assemblies, setAssemblies] = useState(() => DEFAULT_ASSEMBLIES);
   const [installationConditions, setInstallationConditions] = useState(() => defaultInstallationConditions());
   const [supplierPriceBooks, setSupplierPriceBooks] = useState([]);
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
   const [pdfDesign, setPdfDesign] = useState(DEFAULT_PDF_DESIGN);
   const [branding, setBranding] = useState(() => readCompanyBranding());
   const wage = compositeWage(crew);
@@ -485,7 +488,15 @@ export default function EstimateBuilder() {
         <Link to="/takeoff" className="mt-2 inline-flex min-h-[40px] items-center text-sm font-medium text-primary">Back to drawing</Link>
         <div className="mt-3">
           {ready && <>
-            <EstimatePhotosPanel estimateId={storedEstimateId} lines={lines} onApplySupplierPrice={(line, match) => setLines(current => current.map(row => row.id === line.id ? applySupplierOfferToLine(row, match, { sourceType: "Supplier quote" }) : row))} />
+            <EstimatePhotosPanel estimateId={storedEstimateId} onApplySupplierQuote={(quoteRows, metadata) => {
+              const outcome = reconcileSupplierQuote(linesRef.current, quoteRows, {
+                ...metadata,
+                makeLine: () => blankLine(wage.rate),
+              });
+              setLines(outcome.lines);
+              linesRef.current = outcome.lines;
+              return outcome.results;
+            }} />
             <SaveProjectDocuments estimate={draft} onProjectName={(name) => setHeaderField("projectName", name)} />
           </>}
         </div>

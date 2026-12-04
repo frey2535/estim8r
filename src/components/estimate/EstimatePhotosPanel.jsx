@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, Trash2, FileText } from "lucide-react";
+import { extractQuoteDocument } from "@/domain/estimate/quoteDocument";
+import { parseSupplierQuoteText } from "@/domain/estimate/supplierQuoteExtraction";
+import { exactQuoteOffer } from "@/domain/estimate/supplierPriceIntelligence";
+import { requireSupabase } from "@/api/supabaseClient";
 import { addEstimatePhoto, deleteSyncedEstimatePhoto, listEstimatePhotos, syncEstimatePhotos, updateEstimatePhoto } from "@/domain/estimate/estimatePhotos";
 
-export default function EstimatePhotosPanel({ estimateId }) {
+export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySupplierPrice }) {
   const galleryRef = useRef(null);
   const cameraRef = useRef(null);
   const [photos, setPhotos] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [supplier,setSupplier]=useState("");
+  const [agent,setAgent]=useState("");
+  const [received,setReceived]=useState(new Date().toISOString().slice(0,10));
+  const [reference,setReference]=useState("");
   useEffect(() => {
     let active = true;
     syncEstimatePhotos(estimateId).then((rows) => { if (active) setPhotos(rows); }).catch((err) => { if (active) { setError(err.message); listEstimatePhotos(estimateId).then(setPhotos).catch(() => {}); } });
@@ -34,6 +42,25 @@ export default function EstimatePhotosPanel({ estimateId }) {
       for (const file of files) {
         const record = await addEstimatePhoto(estimateId, file);
         setPhotos((current) => [record, ...current.filter((item) => item.id !== record.id)]);
+        if (/\\.(pdf|csv)$/i.test(file.name) || file.type.startsWith("image/")) {
+          try {
+            if (!supplier.trim() || !received) throw new Error("Enter supplier and date received to process supplier pricing.");
+            const extracted = await extractQuoteDocument(file);
+            const rows = parseSupplierQuoteText(extracted,{supplier,effectiveDate:received,reference});
+            if (!rows.length) throw new Error("No part-number and price rows could be reliably extracted. The attachment is saved; no estimate prices were changed.");
+            const client=requireSupabase();
+            const {data:{user}}=await client.auth.getUser();
+            const {data:profile,error:profileError}=await client.from("profiles").select("org_id").eq("id",user.id).single();
+            if(profileError||!profile?.org_id) throw new Error("Company membership required.");
+            const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(await file.arrayBuffer()))),b=>b.toString(16).padStart(2,"0")).join("");
+            const records=rows.map((row,i)=>({org_id:profile.org_id,supplier:supplier.trim(),supplier_agent:agent.trim()||null,quote_reference:reference,quote_received_at:new Date(received+"T12:00:00").toISOString(),quote_date:received,part_number:row.model,description:row.description,quoted_unit:row.unit,quoted_price:row.unitCost,source_file:file.name,source_hash:hash,source_row:i+1}));
+            const {error}=await client.from("supplier_price_history").upsert(records,{onConflict:"org_id,source_hash,source_row",ignoreDuplicates:true});
+            if(error) throw error;
+            let applied=0;
+            for(const line of lines){const match=exactQuoteOffer(line,rows);if(match){onApplySupplierPrice?.(line,{...match,supplier:supplier.trim(),reference,agent:agent.trim(),effectiveDate:received});applied++;}}
+            setError("Supplier quote processed: "+rows.length+" prices saved; "+applied+" exact estimate matches updated. Unmatched items were not changed.");
+          } catch(processError) { setError("Attachment saved, but pricing was not applied: "+processError.message); }
+        }
       }
       try { await refresh(); }
       catch (syncError) {
@@ -53,7 +80,7 @@ export default function EstimatePhotosPanel({ estimateId }) {
   return (
     <section className="rounded-xl border border-border bg-card p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h3 className="font-bold">Estimate Photos & Attachments</h3><p className="text-xs text-muted-foreground">Attachments synchronize across signed-in company devices. Existing device attachments are uploaded when opened; Buildr transfer is not yet available.</p></div>
+        <div className="min-w-0 flex-1"><h3 className="font-bold">Estimate Photos & Attachments</h3><p className="text-xs text-muted-foreground">Attachments synchronize across signed-in company devices. Existing device attachments are uploaded when opened; Buildr transfer is not yet available.</p><div className="mt-2 grid gap-2 sm:grid-cols-4"><input aria-label="Supplier name for quote import" value={supplier} onChange={e=>setSupplier(e.target.value)} placeholder="Supplier name" className="rounded border bg-background p-2 text-xs"/><input aria-label="Supplier selling agent" value={agent} onChange={e=>setAgent(e.target.value)} placeholder="Supplier selling agent" className="rounded border bg-background p-2 text-xs"/><input aria-label="Quote date received" type="date" value={received} onChange={e=>setReceived(e.target.value)} className="rounded border bg-background p-2 text-xs"/><input aria-label="Supplier quote reference" value={reference} onChange={e=>setReference(e.target.value)} placeholder="Quote number" className="rounded border bg-background p-2 text-xs"/></div></div>
         <div className="flex gap-2">
           <input ref={galleryRef} className="hidden" type="file" multiple onChange={upload} aria-label="Upload estimate attachments" />
           <input ref={cameraRef} className="hidden" type="file" accept="image/*" capture="environment" onChange={upload} aria-label="Take estimate photo" />

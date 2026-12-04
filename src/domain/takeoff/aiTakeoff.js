@@ -12,6 +12,7 @@ import {
   isQuotedTypeMark,
   isReferenceCallout,
   isTitleBlockLetter,
+  isTitleBlockRegion,
   normalizeTypeMark,
   persistedPlanDeviceCount,
   resolveCanSymbol,
@@ -295,7 +296,8 @@ function shapeHintForToken(text, dictionary) {
 function placementAllowed(point, options = {}) {
   if (!point) return false;
   if (isSheetChrome(point) || isTitleBlockLetter(point)) return false;
-  if (!options.sitePlan && isNotesOrTitleBand(point)) return false;
+  if (isTitleBlockRegion(point, options.tokens || [])) return false;
+  if (!options.adaptive && !options.sitePlan && isNotesOrTitleBand(point)) return false;
   return true;
 }
 
@@ -403,7 +405,7 @@ export function shouldScanWithDictionary(page, trade, dictionary) {
 
   const matchingTypeTokens = (page.tokens || []).filter((token) => (
     codes.has(normalizeTakeoffText(normalizeTypeMark(token?.text)))
-    && isPlanInterior(token)
+    && isPlanInterior(token, { adaptive: true })
     && !isSheetChrome(token)
   ));
 
@@ -434,7 +436,7 @@ export function pagesToScan(pages, trade, dictionary) {
       || looksLikeElectricalPlan(page)
       || ((page.paths || []).length >= 12 && knownLegendCodes(dictionary).size > 0 && (page.tokens || []).some((token) => (
         knownLegendCodes(dictionary).has(normalizeTakeoffText(normalizeTypeMark(token?.text)))
-        && isPlanInterior(token)
+        && isPlanInterior(token, { adaptive: true })
       )));
   });
 }
@@ -1281,7 +1283,7 @@ export function buildAiMarks({
   for (const page of scanPages) {
     const sitePlan = isSitePlanPage(page);
     const planType = pagePlanType(page);
-    const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan });
+    const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan, adaptive: true });
     const hits = [];
     for (const token of pageCandidates) {
       const symbol = matchTradeSymbol(token.text, matchSymbols, aliases, {
@@ -1561,7 +1563,7 @@ export function buildAiMarks({
       };
       if (isVisualOnlyEquipmentHit(visual, page, placed)) continue;
       if (isVisualOnlySpecialtyHit({ ...visual, geometry }, page, placed)) continue;
-      if (!placementAllowed(placed, { sitePlan })) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens })) continue;
       const duplicate = seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.34);
       if (duplicate) continue;
       const review = reviewCandidateMark({
@@ -1629,7 +1631,7 @@ export function buildAiMarks({
       if (isVisualOnlyEquipmentHit(visual, page, placed)) continue;
       if (!trustedPowerGlyph && isVisualOnlySpecialtyHit({ ...visual, geometry }, page, placed)) continue;
       const titleBand = planType !== "power" && (placed.x > 64 || placed.y < 12);
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
       if (looksLikeHexNoteGlyph(geometry)) continue;
       const existingIndex = counts.findIndex((mark) => mark.sheet === page.page && distance(mark, placed) < 0.34);
       const existing = existingIndex >= 0 ? counts[existingIndex] : null;
@@ -1793,7 +1795,7 @@ export function buildAiMarks({
       const geometry = visual.geometry;
       const placed = { x: geometry.cx, y: geometry.cy };
       const titleBand = planType !== "power" && (placed.x > 64 || placed.y < 12);
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       const duplicate = seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.34);
       if (duplicate) continue;
@@ -1838,7 +1840,7 @@ export function buildAiMarks({
         y: Number(paintOutline?.cy ?? geometry.cy),
       };
       if (isVisualOnlySpecialtyHit(visual, page, placed)) continue;
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens)) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens)) continue;
       if (placed.y < 12) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       if (seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.28)) continue;
@@ -1871,7 +1873,7 @@ export function buildAiMarks({
       if (isVisualOnlyEquipmentHit(visual, page, placed)) continue;
       if (isVisualOnlySpecialtyHit(visual, page, placed)) continue;
       const titleBand = placed.y < 12;
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       const existing = counts.find((mark) => mark.sheet === page.page && distance(mark, placed) < 0.4);
       if (existing) {
@@ -1937,7 +1939,7 @@ export function buildAiMarks({
       for (const path of page.paths || []) {
         if (!looksLikeRecessedCanBody(path)) continue;
         const placed = { x: path.cx, y: path.cy };
-        if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || placed.x > 64 || placed.y < 12) continue;
+        if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || placed.y < 12) continue;
         if (isPlotStampToken(placed, page.tokens)) continue;
         if (seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.55)) continue;
         // Skip type-tag glyphs sitting beside an already-accepted fixture body.

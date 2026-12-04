@@ -12,6 +12,7 @@ import {
   listProjectFolders,
   upsertProjectFolder,
 } from "@/domain/estimate/projectDocuments";
+import { protectLocalEstimate } from "@/domain/estimate/localRecovery";
 import { activateEstimate, deleteStoredEstimate, readEstimate, writeEstimate } from "@/domain/estimate/estimateStore";
 import { listCloudEstimates, importCloudEstimates, deleteCloudEstimate, getCloudEstimate, saveCloudEstimate, getCompanySyncDiagnostics, subscribeCompanyEstimates } from "@/api/estimateCloudRepository";
 import { readCompanyBranding } from "@/domain/estimate/branding";
@@ -49,19 +50,19 @@ function FolderDocs({ folder, cloudEstimate = null }) {
     downloadBlob(blob, fileName);
   }
 
-  function openEstimate() {
+  async function openEstimate() {
     if (cloudEstimate) {
       const local = readEstimate(cloudEstimate.fileName, cloudEstimate.fileSize);
       if (local && JSON.stringify(local) !== JSON.stringify(cloudEstimate)) {
         // Keep a recoverable copy of any different device-local work before opening the shared version.
         try {
-          localStorage.setItem(`estim8r.local-recovery:${local.id || Date.now()}:${Date.now()}`, JSON.stringify(local));
+          await protectLocalEstimate(local);
         } catch {
           window.alert("Cannot protect this device's different estimate. Free storage space before opening the company version.");
           return;
         }
       }
-      writeEstimate(cloudEstimate, { skipCloud: true });
+      try { writeEstimate(cloudEstimate, { skipCloud: true }); } catch (error) { window.alert("Company estimate could not be cached. Your local recovery is preserved. " + (error?.message || "")); return; }
     }
     const params = new URLSearchParams({
       file: folder.fileName || "",

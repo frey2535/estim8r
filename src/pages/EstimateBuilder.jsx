@@ -485,7 +485,7 @@ export default function EstimateBuilder() {
         <Link to="/takeoff" className="mt-2 inline-flex min-h-[40px] items-center text-sm font-medium text-primary">Back to drawing</Link>
         <div className="mt-3">
           {ready && <>
-            <EstimatePhotosPanel estimateId={storedEstimateId} />
+            <EstimatePhotosPanel estimateId={storedEstimateId} lines={lines} onApplySupplierPrice={(line, match) => setLines(current => current.map(row => row.id === line.id ? applySupplierOfferToLine(row, match, { sourceType: "Supplier quote" }) : row))} />
             <SaveProjectDocuments estimate={draft} onProjectName={(name) => setHeaderField("projectName", name)} />
           </>}
         </div>

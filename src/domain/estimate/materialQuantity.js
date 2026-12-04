@@ -19,8 +19,12 @@ export function materialQuoteQuantity(line) {
 }
 
 /** @param {any} line */
-export function estimateMaterialCost(line) {
-  if (line?.itemType !== "Rental Equipment") return materialQuantity(line) * (Number(line?.materialUnitCost) || 0);
+export function estimateRentalEquipmentCost(line) {
+  if (line?.itemType !== "Rental Equipment") return 0;
   const positive = value => Math.max(0, Number(value) || 0);
   return positive(line.quantity) * positive(line.rentalDays) * positive(line.materialUnitCost) + positive(line.deliveryFee) + positive(line.pickupFee);
+}
+export function estimateMaterialCost(line) {
+  if (line?.itemType === "Rental Equipment") return 0;
+  return materialQuantity(line) * (Number(line?.materialUnitCost) || 0);
 }

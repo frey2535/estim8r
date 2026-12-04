@@ -1,5 +1,5 @@
-import { parseSupplierPriceCsv } from "./supplierPriceIntelligence.js";
-export function parseSupplierQuoteText(text,{supplier="",effectiveDate="",reference=""}={}) {
+import { normalizeSupplierUnit, parseSupplierPriceCsv } from "./supplierPriceIntelligence.js";
+function inferQuoteUnit(value) {\n const matches=[...String(value).matchAll(/\\b(EA|EACH|PCS|PC|LF|FT|FEET|C|M|REEL|ROLL|BOX|PK|PAIR|SET)\\b/gi)];\n return matches.length ? normalizeSupplierUnit(matches[matches.length-1][1]) : "";\n}\n\nexport function parseSupplierQuoteText(text,{supplier="",effectiveDate="",reference=""}={}) {
  const raw=String(text||"");
  if(/^\s*(?:[^\n]*,){2,}[^\n]*/m.test(raw) && /part number|catalog|sku|unit price|description/i.test(raw.slice(0,2000))) {
    try { return parseSupplierPriceCsv(raw,{supplier,effectiveDate,reference}); } catch { /* continue to text extraction */ }
@@ -18,7 +18,7 @@ export function parseSupplierQuoteText(text,{supplier="",effectiveDate="",refere
    if(!Number.isFinite(price)||price<0) continue;
    const before=value.slice(0,priceMatch.index).trim();
    const description=before.replace(part[0],"").replace(/[|,;\s-]+$/,"").trim();
-   rows.push({id:"ocr-"+rows.length,model:part[0],description,supplier,effectiveDate,reference,unit:"EA",unitCost:price,matchScore:0,needsReview:true,sourceText:value});
+   rows.push({id:"ocr-"+rows.length,model:part[0],description,supplier,effectiveDate,reference,unit:inferQuoteUnit(value),unitCost:price,matchScore:0,needsReview:true,sourceText:value});
  }
  return rows;
 }

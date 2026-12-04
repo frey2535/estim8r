@@ -202,6 +202,9 @@ export default function EstimateLineCard({
               ["Rate per day ($)", "materialUnitCost", 0],
               ["Delivery fee ($)", "deliveryFee", 0],
               ["Pickup fee ($)", "pickupFee", 0],
+              ["Environmental fee (%)", "environmentalFeePercent", ""],
+              ["Equipment coverage (%)", "equipmentCoveragePercent", ""],
+              ["Rental tax (%)", "rentalTaxPercent", ""],
             ].map(([label, key, fallback]) => <Field key={key} label={label}>
               <Cell type="number" value={row[key] ?? fallback} set={v => onPatch?.(row.id, key, v === "" ? "" : Math.max(0, Number(v) || 0))} />
             </Field>)}

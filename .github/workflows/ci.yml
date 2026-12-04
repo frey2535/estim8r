@@ -40,6 +40,12 @@ jobs:
         run: node src/domain/takeoff/pottsvilleAccuracy.test.js
       - name: Takeoff pinch viewport math
         run: node src/lib/sheetViewport.test.js
+      - name: Estimate totals and markup
+        run: node src/domain/estimate/projectDocuments.test.js
+      - name: Estimate PDF and presentation
+        run: node src/domain/estimate/estimatePdf.test.js
+      - name: Estimate save and reopen
+        run: node src/domain/estimate/estimateStore.test.js
       - name: Lint
         run: npm run lint
       - name: Typecheck diagnostics

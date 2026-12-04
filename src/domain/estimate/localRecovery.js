@@ -18,3 +18,20 @@ export async function protectLocalEstimate(estimate) {
     });
   } finally { db.close(); }
 }
+
+/** Never remove a legacy backup until its exact contents have been durably copied. */
+export async function migrateLegacyRecovery(storage = localStorage, protect = protectLocalEstimate) {
+  const keys = [];
+  for(let i=0;i<storage.length;i++){
+    const key=storage.key(i);
+    if(key?.startsWith("estim8r.local-recovery:")) keys.push(key);
+  }
+  for(const key of keys){
+    const raw=storage.getItem(key);
+    if(raw===null) continue;
+    let snapshot;
+    try { snapshot=JSON.parse(raw); } catch { continue; }
+    await protect(snapshot);
+    if(storage.getItem(key)===raw) storage.removeItem(key);
+  }
+}

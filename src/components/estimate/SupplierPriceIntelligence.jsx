@@ -1,7 +1,9 @@
 import { formatMoney } from "@/domain/estimate/formatMoney";
 import React, { useState } from "react";
-import { parseSupplierPriceCsv, supplierComparison, exactQuoteOffer } from "@/domain/estimate/supplierPriceIntelligence";
+import { supplierComparison, exactQuoteOffer } from "@/domain/estimate/supplierPriceIntelligence";
 
+import { extractQuoteDocument } from "@/domain/estimate/quoteDocument";
+import { parseSupplierQuoteText } from "@/domain/estimate/supplierQuoteExtraction";
 import { requireSupabase } from "@/api/supabaseClient";
 
 export default function SupplierPriceIntelligence({ lines = [], books = [], onChange, onApplyPrice }) {
@@ -22,9 +24,10 @@ export default function SupplierPriceIntelligence({ lines = [], books = [], onCh
     if (!supplier.trim() || !received) { setStatus("Enter supplier and date received first."); return; }
     setBusy(true);
     try {
-      const text = await file.text();
-      const rows = parseSupplierPriceCsv(text, { supplier, effectiveDate, reference });
-      if (!rows.length || rows.some(row=>!row.model || !row.unit)) throw new Error("Every imported row needs a part number, unit and valid price.");
+      const text = await extractQuoteDocument(file);
+      const rows = parseSupplierQuoteText(text, { supplier, effectiveDate, reference });
+      if (!rows.length) throw new Error("No reliably identifiable part-number and price rows were found. Check the document or upload a supplier CSV.");
+      if (rows.some(row=>!row.model || !row.unit || row.unitCost == null)) throw new Error("Some rows are missing a part number, unit or valid price. Correct the supplier export or use manual review.");
       const client = requireSupabase();
       const {data:{user}} = await client.auth.getUser();
       if (!user) throw new Error("Sign in required");
@@ -60,7 +63,7 @@ export default function SupplierPriceIntelligence({ lines = [], books = [], onCh
     <div>
       <p className="text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-orange-500">Supplier Intelligence</p>
       <h2 className="mt-1 text-xl font-black">Supplier price books &amp; quotes</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Import supplier CSV exports without an API. Estim8r matches model/SKU first, then description, and keeps the source visible before any price is applied.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Import supplier quote PDFs, scans, images or CSV. Extracted rows are matched by exact part number and unit; ambiguous rows require review.</p>
     </div>
     <div className="mt-4 grid gap-2 md:grid-cols-4">
       <Input label="Supplier" value={supplier} set={setSupplier} placeholder="Supplier name" />
@@ -68,7 +71,7 @@ export default function SupplierPriceIntelligence({ lines = [], books = [], onCh
       <Input label="Date received" type="date" value={received} set={setReceived} />
       <Input label="Effective date" type="date" value={effectiveDate} set={setEffectiveDate} />
       <Input label="Quote / reference" value={reference} set={setReference} placeholder="Quote #" />
-      <label className="min-w-0"><span className="mb-1 block text-[11px] font-bold text-muted-foreground">CSV price file</span><input type="file" disabled={busy} accept=".csv,text/csv" onChange={(e) => importFile(e.target.files?.[0])} className="block w-full text-xs" /></label>
+      <label className="min-w-0"><span className="mb-1 block text-[11px] font-bold text-muted-foreground">Supplier quote (PDF, image or CSV)</span><input type="file" disabled={busy} accept=".csv,text/csv" onChange={(e) => importFile(e.target.files?.[0])} className="block w-full text-xs" /></label>
     </div>
     {status ? <p className="mt-2 text-xs text-muted-foreground">{status}</p> : null}
     <details className="mt-4"><summary>Company price history — compare selling agents</summary><div className="grid gap-2 sm:grid-cols-3"><Input label="Exact part number" value={historyPart} set={setHistoryPart}/><Input label="Supplier" value={historySupplier} set={setHistorySupplier}/><Input label="Selling agent (optional)" value={historyAgent} set={setHistoryAgent}/></div><button type="button" onClick={loadHistory} className="rounded border p-2">Compare recorded prices</button>{history.map(row=><div key={row.id} className="border-b py-2 text-sm">{row.part_number} · {row.supplier} · {money(row.quoted_price)} / {row.quoted_unit}<div>{row.quote_received_at.slice(0,10)} · {row.supplier_agent || "Agent not recorded"} · {row.quote_reference} · Quantity: {row.quantity ?? "unknown"} · Basis: {row.price_basis} · {row.currency}</div></div>)}</details>

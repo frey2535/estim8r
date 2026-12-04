@@ -16,6 +16,7 @@ export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySup
   const [agent,setAgent]=useState("");
   const [received,setReceived]=useState(new Date().toISOString().slice(0,10));
   const [reference,setReference]=useState("");
+  const [quoteResult,setQuoteResult]=useState(null);
   useEffect(() => {
     let active = true;
     syncEstimatePhotos(estimateId).then((rows) => { if (active) setPhotos(rows); }).catch((err) => { if (active) { setError(err.message); listEstimatePhotos(estimateId).then(setPhotos).catch(() => {}); } });
@@ -42,12 +43,13 @@ export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySup
       for (const file of files) {
         const record = await addEstimatePhoto(estimateId, file);
         setPhotos((current) => [record, ...current.filter((item) => item.id !== record.id)]);
-        if (/\\.(pdf|csv)$/i.test(file.name) || file.type.startsWith("image/")) {
+        if (/\.(pdf|csv)$/i.test(file.name) || file.type.startsWith("image/")) {
           try {
             if (!supplier.trim() || !received) throw new Error("Enter supplier and date received to process supplier pricing.");
             const extracted = await extractQuoteDocument(file);
             const rows = parseSupplierQuoteText(extracted,{supplier,effectiveDate:received,reference});
             if (!rows.length) throw new Error("No part-number and price rows could be reliably extracted. The attachment is saved; no estimate prices were changed.");
+            setQuoteResult({fileName:file.name,rows,applied:0,unmatched:[]});
             const client=requireSupabase();
             const {data:{user}}=await client.auth.getUser();
             const {data:profile,error:profileError}=await client.from("profiles").select("org_id").eq("id",user.id).single();
@@ -56,9 +58,10 @@ export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySup
             const records=rows.map((row,i)=>({org_id:profile.org_id,supplier:supplier.trim(),supplier_agent:agent.trim()||null,quote_reference:reference,quote_received_at:new Date(received+"T12:00:00").toISOString(),quote_date:received,part_number:row.model,description:row.description,quoted_unit:row.unit,quoted_price:row.unitCost,source_file:file.name,source_hash:hash,source_row:i+1}));
             const {error}=await client.from("supplier_price_history").upsert(records,{onConflict:"org_id,source_hash,source_row",ignoreDuplicates:true});
             if(error) throw error;
-            let applied=0;
-            for(const line of lines){const match=exactQuoteOffer(line,rows);if(match){onApplySupplierPrice?.(line,{...match,supplier:supplier.trim(),reference,agent:agent.trim(),effectiveDate:received});applied++;}}
-            setError("Supplier quote processed: "+rows.length+" prices saved; "+applied+" exact estimate matches updated. Unmatched items were not changed.");
+            let applied=0; const unmatched=[];
+            for(const line of lines){const match=exactQuoteOffer(line,rows);if(match){onApplySupplierPrice?.(line,{...match,supplier:supplier.trim(),reference,agent:agent.trim(),effectiveDate:received});applied++;} else unmatched.push(line.description || line.model || line.id);}
+            setQuoteResult({fileName:file.name,rows,applied,unmatched});
+            setError("Supplier quote processed: "+rows.length+" prices saved; "+applied+" exact estimate matches updated. "+unmatched.length+" estimate lines need matching.");
           } catch(processError) { setError("Attachment saved, but pricing was not applied: "+processError.message); }
         }
       }
@@ -89,6 +92,7 @@ export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySup
         </div>
       </div>
       {busy && <p role="status">Saving attachments...</p>}
+      {quoteResult && <div className="rounded border p-3 text-sm"><strong>Supplier quote import results — {quoteResult.fileName}</strong><p>{quoteResult.rows.length} quoted rows extracted; {quoteResult.applied} estimate lines updated.</p>{quoteResult.rows.map((row,i)=><div key={row.id || i} className="grid grid-cols-4 gap-2 border-t py-1"><span>{row.model}</span><span>{row.description}</span><span>{row.unit}</span><strong>{row.unitCost == null ? "Needs review" : row.unitCost}</strong></div>)}{quoteResult.unmatched.length>0 && <p>Unmatched estimate items: {quoteResult.unmatched.join(", ")}</p>}</div>}
       {error && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600"><span>{error}</span><button type="button" disabled={busy} onClick={retrySync} className="rounded border px-3 py-1 text-foreground">Retry cloud sync</button></div>}
       {!photos.length && <p className="text-sm text-muted-foreground">No estimate attachments yet.</p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

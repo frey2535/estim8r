@@ -12,6 +12,7 @@ import {
   listProjectFolders,
   upsertProjectFolder,
 } from "@/domain/estimate/projectDocuments";
+import { protectLocalEstimate, migrateLegacyRecovery } from "@/domain/estimate/localRecovery";
 import { activateEstimate, deleteStoredEstimate, readEstimate, writeEstimate } from "@/domain/estimate/estimateStore";
 import { listCloudEstimates, importCloudEstimates, deleteCloudEstimate, getCloudEstimate, saveCloudEstimate, getCompanySyncDiagnostics, subscribeCompanyEstimates } from "@/api/estimateCloudRepository";
 import { readCompanyBranding } from "@/domain/estimate/branding";
@@ -35,6 +36,7 @@ function markupPath(folder) {
 function FolderDocs({ folder, cloudEstimate = null }) {
   const navigate = useNavigate();
   const hasDrawing = isDrawingFileName(folder.fileName);
+  const [opening,setOpening] = useState(false);
 
   async function downloadDrawing() {
     const file = await getDrawingFile(folder.fileName, folder.fileSize);
@@ -49,19 +51,22 @@ function FolderDocs({ folder, cloudEstimate = null }) {
     downloadBlob(blob, fileName);
   }
 
-  function openEstimate() {
+  async function openEstimate() {
+    if(opening) return;
+    setOpening(true);
+    try {
     if (cloudEstimate) {
       const local = readEstimate(cloudEstimate.fileName, cloudEstimate.fileSize);
       if (local && JSON.stringify(local) !== JSON.stringify(cloudEstimate)) {
         // Keep a recoverable copy of any different device-local work before opening the shared version.
         try {
-          localStorage.setItem(`estim8r.local-recovery:${local.id || Date.now()}:${Date.now()}`, JSON.stringify(local));
+          await protectLocalEstimate(local);
         } catch {
           window.alert("Cannot protect this device's different estimate. Free storage space before opening the company version.");
           return;
         }
       }
-      writeEstimate(cloudEstimate, { skipCloud: true });
+      try { await migrateLegacyRecovery(); writeEstimate(cloudEstimate, { skipCloud: true }); } catch (error) { window.alert("Company estimate could not be cached. Your local recovery is preserved. " + (error?.message || "")); return; }
     }
     const params = new URLSearchParams({
       file: folder.fileName || "",
@@ -69,6 +74,7 @@ function FolderDocs({ folder, cloudEstimate = null }) {
     });
     activateEstimate(folder.fileName, folder.fileSize);
     navigate(`/estimates/new?${params.toString()}`);
+    } finally { setOpening(false); }
   }
 
   function openMarkup() {
@@ -77,8 +83,8 @@ function FolderDocs({ folder, cloudEstimate = null }) {
 
   return (
     <div className="mt-3 flex flex-wrap gap-2">
-      <button type="button" onClick={openEstimate} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-        Open estimate
+      <button type="button" onClick={openEstimate} disabled={opening} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+        {opening ? "Opening..." : "Open estimate"}
       </button>
       <button type="button" onClick={downloadEstimate} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted">
         <FileText className="h-4 w-4" /> Estimate PDF

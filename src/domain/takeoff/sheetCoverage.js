@@ -1,7 +1,9 @@
 import { looksLikeCoverOrRendering, looksLikeElectricalPlan, looksLikeIndexPage } from "./drawing-docs.js";
 import { isNonPlanSheetKind } from "./symbolDetection.js";
 
-export const PLAN_COVERAGE_BOUNDS = { minX: 7, minY: 10, maxX: 76, maxY: 88 };
+// Coverage must span the complete normalized sheet. The former fixed 7..76 / 10..88
+// interior omitted right- and bottom-edge plan regions on nonstandard title blocks.
+export const PLAN_COVERAGE_BOUNDS = { minX: 1, minY: 1, maxX: 99, maxY: 99 };
 export const COVERAGE_COLS = 4;
 export const COVERAGE_ROWS = 3;
 

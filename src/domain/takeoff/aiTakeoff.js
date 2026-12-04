@@ -1121,7 +1121,7 @@ function addMissingSpecialtyTokenReviewMarks(marks, pages, options = {}) {
       const symbol = matchTradeSymbol(token.text, symbols, aliases, {
         planType,
         nearbyText: nearbyText(token, page.tokens || []),
-        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens || [], { planType, paths: page.paths || [] }),
+        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens || [], { planType, paths: page.paths || [], adaptive: true }),
       });
       if (!symbol) continue;
       const shapeHint = code === "OS" || code === "GFI" || code === "GFI/WP" ? "circle" : "rect";

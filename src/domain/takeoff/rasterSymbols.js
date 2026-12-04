@@ -121,9 +121,10 @@ const SPARSE_VECTOR_LIMIT = 80;
 export function pagesNeedingRaster(pages, options = {}) {
   const coarse = options.coarsePointer === true
     || (typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches));
-  const maxPages = Number(options.maxPages) > 0
-    ? Number(options.maxPages)
-    : (coarse ? 6 : 10);
+  // Raster candidates are required for every eligible sparse/scanned plan page.
+  // Keep an explicit maxPages option for constrained previews/tests, but never
+  // silently stop after the first 6/10 pages in a production takeoff.
+  const maxPages = Number(options.maxPages) > 0 ? Number(options.maxPages) : Infinity;
   const sparseLimit = Number(options.sparseVectorLimit) > 0
     ? Number(options.sparseVectorLimit)
     : SPARSE_VECTOR_LIMIT;

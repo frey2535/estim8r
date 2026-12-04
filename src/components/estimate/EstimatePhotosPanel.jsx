@@ -42,7 +42,7 @@ export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySup
       for (const file of files) {
         const record = await addEstimatePhoto(estimateId, file);
         setPhotos((current) => [record, ...current.filter((item) => item.id !== record.id)]);
-        if (/\\.(pdf|csv)$/i.test(file.name) || file.type.startsWith("image/")) {
+        if (/\.(pdf|csv)$/i.test(file.name) || file.type.startsWith("image/")) {
           try {
             if (!supplier.trim() || !received) throw new Error("Enter supplier and date received to process supplier pricing.");
             const extracted = await extractQuoteDocument(file);

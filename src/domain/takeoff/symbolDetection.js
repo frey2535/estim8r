@@ -352,11 +352,12 @@ export function isCircuitCalloutToken(token, tokens = []) {
 /**
  * @param {any} token
  */
-export function isSheetGridTick(token) {
+export function isSheetGridTick(token, options = {}) {
   const text = normalizeTypeMark(token?.text);
   if (!/^(?:[A-Z]|\d{1,2})$/i.test(text)) return false;
   const x = Number(token?.x) || 0;
   const y = Number(token?.y) || 0;
+  if (options.adaptive === true) return x <= 1.5 || y <= 1.5 || x >= 98.5 || y >= 98.5;
   return x <= 6.6 || y <= 9.2 || (x >= 64.2 && x <= 68.2 && y <= 56);
 }
 
@@ -507,7 +508,7 @@ export function shouldAcceptPlanToken(token, tokens = [], options = {}) {
   if (!marked.text) return false;
   if (isReferenceCallout(marked.text) || isReferenceCallout(token.text)) return false;
   if (hasReferenceNeighbor(token, tokens) || hasReferenceNeighbor(marked, tokens)) return false;
-  if (isTitleBlockLetter(token) || isTitleBlockLetter(marked)) return false;
+  if (!options.adaptive && (isTitleBlockLetter(token) || isTitleBlockLetter(marked))) return false;
   if (isPlotStampToken(token, tokens) || isPlotStampToken(marked, tokens)) return false;
   if (isLegendClusterToken(token, tokens) || isLegendClusterToken(marked, tokens)) return false;
   if (isFixtureLegendStripToken(token, tokens) || isFixtureLegendStripToken(marked, tokens)) return false;
@@ -532,7 +533,7 @@ export function shouldAcceptPlanToken(token, tokens = [], options = {}) {
   ) {
     return false;
   }
-  if (isSheetGridTick(token)) return false;
+  if (isSheetGridTick(token, { adaptive: options.adaptive === true }) && !hasNearbyFixtureBody(token, options.paths || [])) return false;
   if (isNotesClusterToken(token, tokens)) return false;
   // Room/corridor labels can share a horizontal band with real type digits
   // (E210 type 3 @ 69.549 is ~10 units from "CORRIDOR"). Keep the zone-note

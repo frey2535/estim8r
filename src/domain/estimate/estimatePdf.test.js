@@ -159,7 +159,7 @@ assert.equal(rentalSplit.totalsCard.find(row => row.key === "rentalEquipmentMark
 assert.equal(rentalSplit.totalsCard.filter(row => row.key !== "total").reduce((sum,row) => sum + row.value,0), 110, "rental base plus markup reconciles to grand total");
 assert.equal(visibleTotalRows(rentalMarkedEstimate, {rentalEquipment:100,rentalEquipmentMarkup:10,total:110}).find(row=>row.key==="rentalEquipment").value,110,"default rental total is inclusive of markup");
 assert(estimateHasPdfLines(rentalMarkedEstimate), "rental-only estimate generates a PDF");
-const rentalOnlyPdf = buildEstimatePdf(rentalMarkedEstimate, {companyName:"Current Flow Electric"});
+const rentalOnlyPdf = buildEstimatePdf({...rentalMarkedEstimate, itemized:true}, {companyName:"Current Flow Electric"});
 assert(rentalOnlyPdf.strings.includes("Scissor lift"), "rental-only PDF includes the rental line");
 
 const itemized = estimatePresentation({
@@ -244,6 +244,7 @@ assert(key !== estimatePdfPreviewKey({
 }, branding), "preview key follows the header");
 assert(key !== estimatePdfPreviewKey({ ...estimate, overhead: 25, profit: 20 }, branding), "preview key follows markup");
 assert(key !== estimatePdfPreviewKey({ ...estimate, materialMarkup: 25 }, branding), "preview key follows material markup");
+assert(key !== estimatePdfPreviewKey({ ...estimate, rentalEquipmentMarkup: 25 }, branding), "preview key follows rental equipment markup");
 assert(key !== estimatePdfPreviewKey({ ...estimate, includeTotalsCard: true }, branding), "preview key follows totals card opt-in");
 assert(key !== estimatePdfPreviewKey(estimate, { ...branding, companyName: "Other Electric" }), "preview key follows branding");
 assert(key !== estimatePdfPreviewKey(estimate, { ...branding, logoStretchX: 220, logoStretchY: 70 }), "preview key follows independent logo stretch");

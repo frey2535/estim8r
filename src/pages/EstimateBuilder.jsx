@@ -116,6 +116,8 @@ export default function EstimateBuilder() {
   const [assemblies, setAssemblies] = useState(() => DEFAULT_ASSEMBLIES);
   const [installationConditions, setInstallationConditions] = useState(() => defaultInstallationConditions());
   const [supplierPriceBooks, setSupplierPriceBooks] = useState([]);
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
   const [pdfDesign, setPdfDesign] = useState(DEFAULT_PDF_DESIGN);
   const [branding, setBranding] = useState(() => readCompanyBranding());
   const wage = compositeWage(crew);
@@ -487,15 +489,13 @@ export default function EstimateBuilder() {
         <div className="mt-3">
           {ready && <>
             <EstimatePhotosPanel estimateId={storedEstimateId} onApplySupplierQuote={(quoteRows, metadata) => {
-              let outcome;
-              setLines(current => {
-                outcome = reconcileSupplierQuote(current, quoteRows, {
-                  ...metadata,
-                  makeLine: () => blankLine(wage.rate),
-                });
-                return outcome.lines;
+              const outcome = reconcileSupplierQuote(linesRef.current, quoteRows, {
+                ...metadata,
+                makeLine: () => blankLine(wage.rate),
               });
-              return outcome?.results || {updated:0,added:0,unmatched:[]};
+              setLines(outcome.lines);
+              linesRef.current = outcome.lines;
+              return outcome.results;
             }} />
             <SaveProjectDocuments estimate={draft} onProjectName={(name) => setHeaderField("projectName", name)} />
           </>}

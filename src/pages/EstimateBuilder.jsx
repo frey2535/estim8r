@@ -96,6 +96,7 @@ export default function EstimateBuilder() {
   const [lines, setLines] = useState(() => [blankLine(compositeWage(defaultCrew(readShopWageBook())).rate || SHOP_HOURLY_RATE)]);
   const [contingency, setContingency] = useState(0);
   const [materialMarkup, setMaterialMarkup] = useState(0);
+  const [rentalEquipmentMarkup, setRentalEquipmentMarkup] = useState(0);
   const [overhead, setOverhead] = useState(10);
   const [profit, setProfit] = useState(10);
   const [bondInsurance, setBondInsurance] = useState(0);
@@ -147,6 +148,7 @@ export default function EstimateBuilder() {
         : [blankLine(compositeWage(nextCrew).rate)]);
       setContingency(stored.contingency ?? 0);
       setMaterialMarkup(stored.materialMarkup ?? 0);
+      setRentalEquipmentMarkup(stored.rentalEquipmentMarkup ?? 0);
       setOverhead(stored.overhead ?? 10);
       setProfit(stored.profit ?? 10);
       setBondInsurance(stored.bondInsurance ?? 0);
@@ -262,6 +264,7 @@ export default function EstimateBuilder() {
     namedCrewId,
     contingency: Number(contingency) || 0,
     materialMarkup: Number(materialMarkup) || 0,
+    rentalEquipmentMarkup: Number(rentalEquipmentMarkup) || 0,
     overhead: Number(overhead) || 0,
     profit: Number(profit) || 0,
     bondInsurance: Number(bondInsurance) || 0,
@@ -277,7 +280,7 @@ export default function EstimateBuilder() {
     installationConditions,
     supplierPriceBooks,
     pdfDesign,
-  }), [header, crew, factors, namedCrewId, contingency, materialMarkup, overhead, profit, bondInsurance, lines, itemized, includeTotalsCard, visibleTotals, meta, trueTakeoff, completenessChecklist, assemblies, installationConditions, supplierPriceBooks, pdfDesign, storageFileName, storedEstimateId, storedBuildrProjectId, storedBuildrInvoiceId]);
+  }), [header, crew, factors, namedCrewId, contingency, materialMarkup, rentalEquipmentMarkup, overhead, profit, bondInsurance, lines, itemized, includeTotalsCard, visibleTotals, meta, trueTakeoff, completenessChecklist, assemblies, installationConditions, supplierPriceBooks, pdfDesign, storageFileName, storedEstimateId, storedBuildrProjectId, storedBuildrInvoiceId]);
 
   draftRef.current = draft;
 
@@ -316,12 +319,13 @@ export default function EstimateBuilder() {
       ? calculateBidByScope(lines, {
           contingency: Number(contingency) || 0,
           materialMarkup: Number(materialMarkup) || 0,
+          rentalEquipmentMarkup: Number(rentalEquipmentMarkup) || 0,
           overhead: Number(overhead) || 0,
           profit: Number(profit) || 0,
           bondInsurance: Number(bondInsurance) || 0,
         })
       : {}
-  ), [trueTakeoff, lines, contingency, materialMarkup, overhead, profit, bondInsurance]);
+  ), [trueTakeoff, lines, contingency, materialMarkup, rentalEquipmentMarkup, overhead, profit, bondInsurance]);
   const workCategoryTotals = useMemo(
     () => calculateWorkCategoryBreakdown(lines),
     [lines],
@@ -674,7 +678,8 @@ export default function EstimateBuilder() {
           </div>
           <div className="mt-4">
             {visibleTotals.material ? <Sum label="Material Total" value={totals.material} /> : null}
-            {visibleTotals.rentalEquipment ? <Sum label="Rental Equipment" value={totals.rentalEquipment} /> : null}
+            {visibleTotals.rentalEquipment ? <Sum label="Rental Equipment" value={visibleTotalRows(draft, totals).find((row) => row.key === "rentalEquipment")?.value ?? totals.rentalEquipment} /> : null}
+            {visibleTotals.rentalEquipmentMarkup ? <Sum label="Rental equipment markup" value={totals.rentalEquipmentMarkup || 0} /> : null}
             {visibleTotals.materialMarkup ? <Sum label="Material markup" value={totals.materialMarkup || 0} /> : null}
             {visibleTotals.labor ? <Sum label="Labor Total" value={totals.labor} /> : null}
             {visibleTotals.overhead ? <Sum label="Overhead" value={oh} /> : null}
@@ -841,6 +846,7 @@ export default function EstimateBuilder() {
           <h2 className="font-bold">Bid markups</h2>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Material markup %" type="number" value={materialMarkup} set={setMaterialMarkup} />
+            <Field label="Rental equipment markup %" type="number" value={rentalEquipmentMarkup} set={setRentalEquipmentMarkup} />
             <Field label="Contingency %" type="number" value={contingency} set={setContingency} />
             <Field label="Overhead %" type="number" value={overhead} set={setOverhead} />
             <Field label="Profit %" type="number" value={profit} set={setProfit} />
@@ -850,6 +856,8 @@ export default function EstimateBuilder() {
         <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
           <Sum label="Material" value={totals.material} />
           <Sum label={`Labor (${totals.hours.toFixed(2)} hrs @ ${formatMoney(wage.rate)})`} value={totals.labor} />
+          <Sum label="Rental equipment" value={totals.rentalEquipment} />
+          <Sum label={`Rental equipment markup (${Number(rentalEquipmentMarkup) || 0}%)`} value={totals.rentalEquipmentMarkup || 0} />
           <Sum label={`Contingency (${Number(contingency) || 0}%)`} value={cont} />
           <Sum label={`Overhead (${Number(overhead) || 0}%)`} value={oh} />
           <Sum label={`Profit (${Number(profit) || 0}%)`} value={prof} />

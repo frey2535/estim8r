@@ -180,23 +180,23 @@ const rentalTotals = estimateGrandTotal({
   ],
 });
 assert(Math.abs(rentalTotals.material - 1800) < 0.001, "rental equipment excluded from material total and material markup");
-assert(Math.abs(rentalTotals.rentalEquipment - 2250) < 0.001, "rental equipment has separate total");
+assert(Math.abs(rentalTotals.rentalEquipment - 2400) < 0.001, "rental equipment has separate total");
 assert(Math.abs(rentalTotals.labor) < 0.001, "rental equipment excluded from labor total");
-assert(Math.abs(rentalTotals.total - 4050) < 0.001, "rental equipment remains included in grand total");
+assert(Math.abs(rentalTotals.total - 4200) < 0.001, "rental equipment remains included in grand total");
 const markedRentalTotals = estimateGrandTotal({
   rentalEquipmentMarkup: 10, overhead: 0, profit: 0,
   lines: [{itemType:"Rental Equipment",quantity:2,rentalDays:3,materialUnitCost:350,deliveryFee:150,pickupFee:150}],
 });
-assert(Math.abs(markedRentalTotals.rentalEquipment - 2250) < 0.001, "rental markup does not alter the underlying rental cost");
-assert(Math.abs(markedRentalTotals.rentalEquipmentMarkup - 225) < 0.001, "rental markup is calculated only on rental equipment cost");
-assert(Math.abs(markedRentalTotals.total - 2475) < 0.001, "rental equipment markup is included in the grand total");
+assert(Math.abs(markedRentalTotals.rentalEquipment - 2400) < 0.001, "rental markup does not alter the underlying rental cost");
+assert(Math.abs(markedRentalTotals.rentalEquipmentMarkup - 240) < 0.001, "rental markup is calculated only on rental equipment cost");
+assert(Math.abs(markedRentalTotals.total - 2640) < 0.001, "rental equipment markup is included in the grand total");
 const cascadedRentalTotals = estimateGrandTotal({
   rentalEquipmentMarkup: 10, overhead: 10, profit: 10,
   lines: [{itemType:"Rental Equipment",quantity:2,rentalDays:3,materialUnitCost:350,deliveryFee:150,pickupFee:150}],
 });
-assert(Math.abs(cascadedRentalTotals.overhead - 247.5) < 0.001, "overhead includes rental equipment markup");
-assert(Math.abs(cascadedRentalTotals.profit - 272.25) < 0.001, "profit includes rental equipment markup and overhead");
-assert(Math.abs(cascadedRentalTotals.total - 2994.75) < 0.001, "rental markup flows through all downstream markups");
+assert(Math.abs(cascadedRentalTotals.overhead - 264) < 0.001, "overhead includes rental equipment markup");
+assert(Math.abs(cascadedRentalTotals.profit - 290.4) < 0.001, "profit includes rental equipment markup and overhead");
+assert(Math.abs(cascadedRentalTotals.total - 3194.4) < 0.001, "rental markup flows through all downstream markups");
 
 const itemizedMoney = estimateGrandTotal({
   itemized: true,

@@ -11,6 +11,8 @@ import {
   isReferenceCallout,
   isScheduleNoteContext,
   isTitleBlockLetter,
+  isPlanInterior,
+  isTitleBlockRegion,
   isTypContextToken,
   persistedPlanDeviceCount,
   shouldAcceptPlanToken,
@@ -25,6 +27,13 @@ function assert(cond, message) {
   }
 }
 
+assert(isPlanInterior({x:90,y:42},{adaptive:true}),"adaptive plan bounds retain right-side plan content");
+assert(isPlanInterior({x:50,y:94},{adaptive:true}),"adaptive plan bounds retain lower plan content");
+assert(!isPlanInterior({x:90,y:42}),"legacy strict bounds remain available to non-adaptive callers");
+assert(isTitleBlockRegion({x:91,y:94},[{text:"SHEET NO",x:91,y:94}]),"explicit sheet-number title-block fields are recognized");
+assert(!isTitleBlockRegion({x:91,y:42},[{text:"SHEET NO",x:91,y:94}]),"title-block rejection is spatially local, not a whole right-side exclusion");
+assert(shouldAcceptPlanToken({text:"GFI",x:90,y:42},[],{adaptive:true}),"right-side plan devices are not silently excluded by a fixed x cutoff");
+assert(!shouldAcceptPlanToken({text:"GFI",x:91,y:94},[{text:"SHEET NO",x:91,y:94}],{adaptive:true}),"actual title-block fields remain excluded");
 assert(isReferenceCallout("R16.3"), "R16.3 is a revision/reference, not a fixture");
 assert(isReferenceCallout("R34.3"), "R34.3 is a revision/reference, not a fixture");
 assert(isReferenceCallout("16.3"), "decimal 16.3 is not a type code");

@@ -12,7 +12,7 @@ describe("supplier price intelligence", () => {
     expect(normalizeSupplierUnit("REEL")).toBe("REEL");
   });
   it("imports quantity and unit price separately from extended price", () => {
-    const rows = parseSupplierPriceCsv("Part Number,Description,Qty,UOM,Unit Price,Extended Price\\nWIRE123,THHN copper,125,LF,0.85,106.25");
+    const rows = parseSupplierPriceCsv("Part Number,Description,Qty,UOM,Unit Price,Extended Price\nWIRE123,THHN copper,125,LF,0.85,106.25");
     expect(rows[0]).toMatchObject({model:"WIRE123",quantity:125,unit:"LF",unitCost:0.85,extendedPrice:106.25});
   });
   it("does not auto-match a quote when its unit is missing", () => {

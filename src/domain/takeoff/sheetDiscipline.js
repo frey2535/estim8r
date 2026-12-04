@@ -154,9 +154,10 @@ export function pageMatchesTrade(page, trade) {
 /**
  * @param {any} token
  */
-export function isSheetChrome(token) {
+export function isSheetChrome(token, options = {}) {
   const x = Number(token?.x) || 0;
   const y = Number(token?.y) || 0;
+  if (options.adaptive === true) return x <= 0.5 || x >= 99.5 || y <= 0.5 || y >= 99.5;
   return (x >= 78 && y >= 78)
     || (x >= 88 && y >= 60)
     || (x >= 86 && y <= 14)

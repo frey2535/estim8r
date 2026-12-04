@@ -2,15 +2,25 @@ import React from "react";
 import { cn } from "@/lib/utils";
 import { tradeById } from "@/domain/takeoff/trades";
 
-export default function AiSearchManifestPanel({ manifest, trade }) {
-  if (!manifest?.sheets?.length) return null;
+export default function AiSearchManifestPanel({ manifest, trade, diagnostics = [] }) {
+  if (!manifest?.sheets?.length && !diagnostics?.length) return null;
   return (
     <details className="shrink-0 border-t border-border bg-card px-3 py-1.5">
       <summary className="cursor-pointer text-xs font-semibold text-foreground">
-        AI search · {tradeById(trade).label} · {manifest.foundTypes} found · {manifest.notFoundTypes} not found · {manifest.reviewTypes} review
+        AI search · {tradeById(trade).label} · {manifest?.foundTypes || 0} found · {manifest?.notFoundTypes || 0} not found · {manifest?.reviewTypes || 0} review
       </summary>
+      {diagnostics.length > 0 && <div className="mt-2 rounded-md border border-border bg-background p-2">
+        <div className="mb-2 text-xs font-bold">Sheet coverage · {diagnostics.filter((row) => row.scanned).length}/{diagnostics.length} scanned</div>
+        <div className="max-h-36 space-y-1 overflow-auto">
+          {diagnostics.map((row) => <div key={row.page} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/70 px-2 py-1 text-[11px]">
+            <span className="font-semibold">{row.sheetId || `Sheet ${row.page}`} · {row.kind}</span>
+            <span className="text-muted-foreground">V {row.vectorPaths} · R {row.rasterCandidates} · T {row.textTokens} · targets {row.legendTargets} · devices {row.acceptedDevices} · review {row.reviewCandidates}</span>
+            <span className={cn("font-bold",(row.status === "detected" || row.status === "detected-no-legend") ? "text-emerald-700 dark:text-emerald-300" : row.status === "review-required" ? "text-amber-700 dark:text-amber-300" : row.status === "not-scanned" || row.status === "no-matches" || row.status === "no-symbol-geometry" || row.status === "no-legend-targets" ? "text-destructive" : "text-muted-foreground")}>{row.status}</span>
+          </div>)}
+        </div>
+      </div>}
       <div className="mt-2 max-h-40 space-y-2 overflow-auto pb-1">
-        {manifest.sheets.map((sheet) => (
+        {(manifest?.sheets || []).map((sheet) => (
           <div key={sheet.page} className="rounded-lg border border-border bg-background p-2">
             <div className="mb-1 flex items-center justify-between gap-2">
               <div className="text-xs font-bold">

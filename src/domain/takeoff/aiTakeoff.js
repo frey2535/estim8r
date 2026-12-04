@@ -1108,7 +1108,7 @@ function addMissingSpecialtyTokenReviewMarks(marks, pages, options = {}) {
     for (const token of page.tokens || []) {
       const code = specialtyTypeCode(token.text);
       if (!code) continue;
-      if (!shouldAcceptPlanToken(token, page.tokens || [], { planType, paths: page.paths || [] })) continue;
+      if (!shouldAcceptPlanToken(token, page.tokens || [], { planType, paths: page.paths || [], adaptive: true })) continue;
       const alreadyCovered = out.some((mark) => {
         if (mark.sheet !== page.page || !specialtyCodesMatch(specialtyTypeCode(mark.typeCode || mark.abbr), code)) return false;
         const labelDist = mark.labelLocation
@@ -1265,7 +1265,7 @@ export function buildAiMarks({
   const timedScan = (page, dictionary, options) => {
     const budget = Math.max(0, Math.min(2800, remainingMs()));
     if (budget < 80) return [];
-    return scanPageByLegendGeometry(page, dictionary, { ...options, timeBudgetMs: budget });
+    return scanPageByLegendGeometry(page, dictionary, { ...options, adaptive: true, timeBudgetMs: budget });
   };
   const anchorIds = new Set(ANCHOR_SYMBOL_IDS[trade] || []);
   let dictionary = attachLegendGeometryPrototypes(legendDictionaryFromPages(pages, drawingSymbols, symbols, trade), pages);
@@ -1291,7 +1291,7 @@ export function buildAiMarks({
         nearbyText: token.nearbyText,
         sitePlan,
         planType,
-        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan }),
+        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan, adaptive: true }),
       });
       if (!symbol) continue;
       hits.push({ token, symbol });
@@ -1436,8 +1436,8 @@ export function buildAiMarks({
       // the device — place the fill there instead of inventing an offset or
       // dropping the count. Chrome/title-block stays dropped. A classified
       // token with no symbol body stays as UNKNOWN/REVIEW instead of vanishing.
-      if (geometryPoint && !placementAllowed(geometryPoint, { sitePlan })) continue;
-      if (!geometryPoint && allowsTagOnSymbolFallback(token, symbol) && placementAllowed({ x: token.x, y: token.y }, { sitePlan })) {
+      if (geometryPoint && !placementAllowed(geometryPoint, { sitePlan, adaptive: true, tokens: page.tokens })) continue;
+      if (!geometryPoint && allowsTagOnSymbolFallback(token, symbol) && placementAllowed({ x: token.x, y: token.y }, { sitePlan, adaptive: true, tokens: page.tokens })) {
         const fallbackHint = hint
           || (isLightingFixtureCode(printedCode) || printedCode === "F" || fixtureSizeKey(token.text) || /^(2x4|2x2|1x4|transformer|pad-tx)$/.test(symbol?.id || "")
             ? "rect"

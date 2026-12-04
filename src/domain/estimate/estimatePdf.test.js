@@ -122,6 +122,18 @@ assert(bytes.byteLength > 500, "PDF bytes are non-empty");
 const header = String.fromCharCode(...new Uint8Array(bytes.slice(0, 5)));
 assert(header === "%PDF-", `PDF header ${header}`);
 
+const combinedWithRental = estimatePresentation({
+  ...estimate,
+  itemized: false,
+  includeTotalsCard: true,
+  visibleTotals: { rentalEquipment: true, total: true },
+  lines: [
+    {itemType:"Device",description:"Materials and labor",quantity:1,materialUnitCost:0,laborMhPerUnit:0,laborRate:0},
+    {itemType:"Rental Equipment",description:"Scissor lift",quantity:1,rentalDays:1,materialUnitCost:185,deliveryFee:175,pickupFee:175,environmentalFeePercent:2,equipmentCoveragePercent:15,rentalTaxPercent:9.75},
+  ],
+});
+assert(Math.abs(combinedWithRental.lines[0].amount - (combinedWithRental.grandTotal - 621.68)) < 0.01, "combined materials and labor subtract separately displayed rental equipment");
+assert(Math.abs(combinedWithRental.lines[0].amount + combinedWithRental.totalsCard.find(row => row.key === "rentalEquipment").value - combinedWithRental.grandTotal) < 0.01, "combined line plus rental row equals estimate grand total");
 const itemized = estimatePresentation({
   ...estimate,
   itemized: true,

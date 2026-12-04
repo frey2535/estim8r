@@ -1,7 +1,7 @@
 function clean(value) { return String(value ?? "").trim(); }
 function key(value) { return clean(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
 export function normalizeSupplierUnit(value) {
-  const raw = clean(value).toUpperCase().replace(/\\s+/g, " ");
+  const raw = clean(value).toUpperCase().replace(/\s+/g, " ");
   return ({ EACH:"EA", EACHES:"EA", PCS:"EA", PC:"EA", FT:"LF", FEET:"LF", "LINEAR FOOT":"LF", "LINEAR FEET":"LF", THOUSAND:"M", HUNDRED:"C", ROLL:"REEL", ROLLS:"REEL", BOXES:"BOX" })[raw] || raw;
 }
 

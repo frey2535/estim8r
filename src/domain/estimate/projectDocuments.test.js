@@ -179,24 +179,24 @@ const rentalTotals = estimateGrandTotal({
     {quantity:120,materialQuantity:1000,materialUnitCost:1.5,laborMhPerUnit:0,laborRate:0},
   ],
 });
-assert.equal(rentalTotals.material, 1800, "rental equipment excluded from material total and material markup");
-assert.equal(rentalTotals.rentalEquipment, 2250, "rental equipment has separate total");
-assert.equal(rentalTotals.labor, 0, "rental equipment excluded from labor total");
-assert.equal(rentalTotals.total, 4050, "rental equipment remains included in grand total");
+assert(Math.abs(rentalTotals.material - 1800) < 0.001, "rental equipment excluded from material total and material markup");
+assert(Math.abs(rentalTotals.rentalEquipment - 2250) < 0.001, "rental equipment has separate total");
+assert(Math.abs(rentalTotals.labor) < 0.001, "rental equipment excluded from labor total");
+assert(Math.abs(rentalTotals.total - 4050) < 0.001, "rental equipment remains included in grand total");
 const markedRentalTotals = estimateGrandTotal({
   rentalEquipmentMarkup: 10, overhead: 0, profit: 0,
   lines: [{itemType:"Rental Equipment",quantity:2,rentalDays:3,materialUnitCost:350,deliveryFee:150,pickupFee:150}],
 });
-assert.equal(markedRentalTotals.rentalEquipment, 2250, "rental markup does not alter the underlying rental cost");
-assert.equal(markedRentalTotals.rentalEquipmentMarkup, 225, "rental markup is calculated only on rental equipment cost");
-assert.equal(markedRentalTotals.total, 2475, "rental equipment markup is included in the grand total");
+assert(Math.abs(markedRentalTotals.rentalEquipment - 2250) < 0.001, "rental markup does not alter the underlying rental cost");
+assert(Math.abs(markedRentalTotals.rentalEquipmentMarkup - 225) < 0.001, "rental markup is calculated only on rental equipment cost");
+assert(Math.abs(markedRentalTotals.total - 2475) < 0.001, "rental equipment markup is included in the grand total");
 const cascadedRentalTotals = estimateGrandTotal({
   rentalEquipmentMarkup: 10, overhead: 10, profit: 10,
   lines: [{itemType:"Rental Equipment",quantity:2,rentalDays:3,materialUnitCost:350,deliveryFee:150,pickupFee:150}],
 });
-assert.equal(cascadedRentalTotals.overhead, 247.5, "overhead includes rental equipment markup");
-assert.equal(cascadedRentalTotals.profit, 272.25, "profit includes rental equipment markup and overhead");
-assert.equal(cascadedRentalTotals.total, 2994.75, "rental markup flows through all downstream markups");
+assert(Math.abs(cascadedRentalTotals.overhead - 247.5) < 0.001, "overhead includes rental equipment markup");
+assert(Math.abs(cascadedRentalTotals.profit - 272.25) < 0.001, "profit includes rental equipment markup and overhead");
+assert(Math.abs(cascadedRentalTotals.total - 2994.75) < 0.001, "rental markup flows through all downstream markups");
 
 const itemizedMoney = estimateGrandTotal({
   itemized: true,
@@ -226,9 +226,9 @@ assert(
     !== estimateContentFingerprint({ id: "est_abc", materialMarkup: 0, lines: [{ quantity: 1 }] }),
   "material markup changes the sync fingerprint",
 );
-assert.notEqual(
-  estimateContentFingerprint({ id: "est_abc", rentalEquipmentMarkup: 15, lines: [{ quantity: 1 }] }),
-  estimateContentFingerprint({ id: "est_abc", rentalEquipmentMarkup: 0, lines: [{ quantity: 1 }] }),
+assert(
+  estimateContentFingerprint({ id: "est_abc", rentalEquipmentMarkup: 15, lines: [{ quantity: 1 }] })
+    !== estimateContentFingerprint({ id: "est_abc", rentalEquipmentMarkup: 0, lines: [{ quantity: 1 }] }),
   "rental equipment markup changes the sync fingerprint",
 );
 

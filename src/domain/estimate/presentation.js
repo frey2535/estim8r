@@ -49,7 +49,9 @@ export function visibleTotalRows(estimate, moneyTotals) {
     .map((option) => ({
       key: option.key,
       label: option.label,
-      value: Number(moneyTotals?.[option.key]) || 0,
+      value: option.key === "rentalEquipment" && !visible.rentalEquipmentMarkup
+        ? (Number(moneyTotals?.rentalEquipment) || 0) + (Number(moneyTotals?.rentalEquipmentMarkup) || 0)
+        : Number(moneyTotals?.[option.key]) || 0,
     }));
 }
 

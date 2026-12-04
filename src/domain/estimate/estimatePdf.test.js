@@ -128,7 +128,7 @@ const combinedWithRental = estimatePresentation({
   includeTotalsCard: true,
   visibleTotals: { rentalEquipment: true, total: true },
   lines: [
-    {itemType:"Device",description:"Materials and labor",quantity:1,materialUnitCost:0,laborMhPerUnit:0,laborRate:0},
+    {itemType:"Device",description:"Materials and labor",quantity:1,materialUnitCost:1908.20,laborMhPerUnit:0,laborRate:0},
     {itemType:"Rental Equipment",description:"Scissor lift",quantity:1,rentalDays:1,materialUnitCost:185,deliveryFee:175,pickupFee:175,environmentalFeePercent:2,equipmentCoveragePercent:15,rentalTaxPercent:9.75},
   ],
 });

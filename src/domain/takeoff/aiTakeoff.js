@@ -2039,6 +2039,33 @@ export function buildAiMarks({
     marks: validatedCounts,
     shouldScanPage: (page) => scannedPageNumbers.has(page.page),
   });
+  const sheetDiagnostics = (pages || []).map((page) => {
+    const scanned = scannedPageNumbers.has(page.page);
+    const pageMarks = validatedCounts.filter((mark) => Number(mark.sheet) === Number(page.page));
+    const acceptedDevices = pageMarks.filter((mark) => !mark.anchor && !isReviewOnlyMark(mark)).length;
+    const reviewCandidates = pageMarks.filter(isReviewOnlyMark).length;
+    const rasterCandidates = rasterCandidatesFromPage(page).length;
+    const legendTargets = searchManifest.sheets.find((sheet) => Number(sheet.page) === Number(page.page))?.symbols?.length || 0;
+    const status = !scanned ? "not-scanned"
+      : !legendTargets ? "no-legend-targets"
+        : !(page.paths || []).length && !rasterCandidates ? "no-symbol-geometry"
+          : !acceptedDevices && !reviewCandidates ? "no-matches"
+            : reviewCandidates ? "review-required" : "detected";
+    return {
+      page: page.page,
+      sheetId: page.sheetId || findSheetId(page.tokens || []),
+      title: page.title || "",
+      kind: page.kind || "drawing",
+      scanned,
+      textTokens: (page.tokens || []).length,
+      vectorPaths: (page.paths || []).length,
+      rasterCandidates,
+      legendTargets,
+      acceptedDevices,
+      reviewCandidates,
+      status,
+    };
+  });
   return {
     marks: coloredMarks,
     summary: persistedCount
@@ -2051,6 +2078,7 @@ export function buildAiMarks({
     skippedSheets,
     reconciliation,
     searchManifest,
+    sheetDiagnostics,
     reconciliationNote: describeReconciliation(reconciliation),
   };
 }

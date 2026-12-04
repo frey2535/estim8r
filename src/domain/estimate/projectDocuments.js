@@ -154,6 +154,7 @@ export function estimateContentFingerprint(estimate, takeoff) {
     overhead: estimate?.overhead,
     profit: estimate?.profit,
     materialMarkup: estimate?.materialMarkup,
+    rentalEquipmentMarkup: estimate?.rentalEquipmentMarkup,
     crew: estimate?.crew || [],
     factors: estimate?.factors || [],
     marks: takeoff?.marks || [],

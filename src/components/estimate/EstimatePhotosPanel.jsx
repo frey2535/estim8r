@@ -6,7 +6,7 @@ import { exactQuoteOffer } from "@/domain/estimate/supplierPriceIntelligence";
 import { requireSupabase } from "@/api/supabaseClient";
 import { addEstimatePhoto, deleteSyncedEstimatePhoto, listEstimatePhotos, syncEstimatePhotos, updateEstimatePhoto } from "@/domain/estimate/estimatePhotos";
 
-export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySupplierPrice }) {
+export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySupplierQuote }) {
   const galleryRef = useRef(null);
   const cameraRef = useRef(null);
   const [photos, setPhotos] = useState([]);

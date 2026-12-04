@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, Trash2, FileText } from "lucide-react";
 import { extractQuoteDocument } from "@/domain/estimate/quoteDocument";
 import { parseSupplierQuoteText } from "@/domain/estimate/supplierQuoteExtraction";
-import { exactQuoteOffer } from "@/domain/estimate/supplierPriceIntelligence";
 import { requireSupabase } from "@/api/supabaseClient";
 import { addEstimatePhoto, deleteSyncedEstimatePhoto, listEstimatePhotos, syncEstimatePhotos, updateEstimatePhoto } from "@/domain/estimate/estimatePhotos";
 
-export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySupplierQuote }) {
+export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }) {
   const galleryRef = useRef(null);
   const cameraRef = useRef(null);
   const [photos, setPhotos] = useState([]);
@@ -58,10 +57,12 @@ export default function EstimatePhotosPanel({ estimateId, lines = [], onApplySup
             const records=rows.map((row,i)=>({org_id:profile.org_id,supplier:supplier.trim(),supplier_agent:agent.trim()||null,quote_reference:reference,quote_received_at:new Date(received+"T12:00:00").toISOString(),quote_date:received,part_number:row.model,description:row.description,quoted_unit:row.unit,quoted_price:row.unitCost,quantity:row.quantity,source_file:file.name,source_hash:hash,source_row:i+1}));
             const {error}=await client.from("supplier_price_history").upsert(records,{onConflict:"org_id,source_hash,source_row",ignoreDuplicates:true});
             if(error) throw error;
-            let applied=0; const unmatched=[];
-            for(const line of lines){const match=exactQuoteOffer(line,rows);if(match){onApplySupplierPrice?.(line,{...match,supplier:supplier.trim(),reference,agent:agent.trim(),effectiveDate:received});applied++;} else unmatched.push(line.description || line.model || line.id);}
-            setQuoteResult({fileName:file.name,rows,applied,unmatched});
-            setError("Supplier quote processed: "+rows.length+" prices saved; "+applied+" exact estimate matches updated. "+unmatched.length+" estimate lines need matching.");
+            const reconciliation = onApplySupplierQuote?.(rows, {supplier:supplier.trim(), reference, agent:agent.trim(), received});
+            const applied = reconciliation?.updated || 0;
+            const added = reconciliation?.added || 0;
+            const unmatched = reconciliation?.unmatched || [];
+            setQuoteResult({fileName:file.name,rows,applied,added,unmatched});
+            setError("Supplier quote processed: "+rows.length+" quoted items; "+applied+" existing lines updated; "+added+" missing lines added; "+unmatched.length+" items require review.");
           } catch(processError) { setError("Attachment saved, but pricing was not applied: "+processError.message); }
         }
       }

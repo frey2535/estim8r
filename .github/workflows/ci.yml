@@ -1,4 +1,5 @@
 name: Estim8r CI
+# Estimate workflow tests cover rental equipment markup, PDF totals and persistence.
 
 on:
   pull_request:

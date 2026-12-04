@@ -1,5 +1,5 @@
 import { RENTAL_EQUIPMENT } from "@/domain/estimate/rentalEquipment";
-import { estimateMaterialCost, materialQuantity, purchasePackage } from "@/domain/estimate/materialQuantity";
+import { estimateMaterialCost, estimateRentalEquipmentCost, materialQuantity, purchasePackage } from "@/domain/estimate/materialQuantity";
 import { formatMoney } from "@/domain/estimate/formatMoney";
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, GripVertical, Trash2 } from "lucide-react";
@@ -51,6 +51,7 @@ export default function EstimateLineCard({
   const laborItem = findLibraryItem(library, row);
   const qty = Number(row.quantity) || 0;
   const material = estimateMaterialCost(row);
+  const rentalEquipment = estimateRentalEquipmentCost(row);
   const hours = estimateLineHours(row, laborItem);
   const labor = estimateLineLaborCost(row, laborItem);
   const qtyHint = conduitQtyHint(row, laborItem);
@@ -160,7 +161,7 @@ export default function EstimateLineCard({
             </p>
           ) : null}
 
-          <button type="button" aria-expanded={editingOpen} aria-label={`${editingOpen ? "Collapse" : "Edit"} line ${index + 1}`} onClick={() => setEditingOpen((open) => !open)} className="mt-2 flex min-h-[44px] w-full items-center justify-between rounded-md border border-current/10 bg-background/75 px-3 py-2 text-left text-sm font-semibold hover:bg-background">\n            <span>{editingOpen ? "Done editing" : "Edit item"}</span>\n            <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">{formatMoney(material)} material · {formatMoney(material + labor)} total {editingOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</span>\n          </button>\n          {editingOpen ? <div className="mt-2 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-7 lg:gap-2">
+          <button type="button" aria-expanded={editingOpen} aria-label={`${editingOpen ? "Collapse" : "Edit"} line ${index + 1}`} onClick={() => setEditingOpen((open) => !open)} className="mt-2 flex min-h-[44px] w-full items-center justify-between rounded-md border border-current/10 bg-background/75 px-3 py-2 text-left text-sm font-semibold hover:bg-background">\n            <span>{editingOpen ? "Done editing" : "Edit item"}</span>\n            <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">{formatMoney(material)} material · {formatMoney(material + rentalEquipment + labor)} total {editingOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</span>\n          </button>\n          {editingOpen ? <div className="mt-2 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-7 lg:gap-2">
             <Field label="Type">
               <Sel value={row.itemType} vals={LINE_TYPES} set={(v) => onPatch?.(row.id, "itemType", v)} placeholder="Type" />
             </Field>
@@ -204,7 +205,7 @@ export default function EstimateLineCard({
             ].map(([label, key, fallback]) => <Field key={key} label={label}>
               <Cell type="number" value={row[key] ?? fallback} set={v => onPatch?.(row.id, key, v === "" ? "" : Math.max(0, Number(v) || 0))} />
             </Field>)}
-            <p className="col-span-2 font-bold">Total rental cost: {formatMoney(material)}</p>
+            <p className="col-span-2 font-bold">Total rental cost: {formatMoney(rentalEquipment)}</p>
           </div> : null}
           {editingOpen && row.itemType !== "Rental Equipment" ? <div className="mt-2 rounded-md border border-border p-3 space-y-2">
             <label className="flex items-center gap-2 text-sm font-semibold">

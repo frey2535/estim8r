@@ -127,7 +127,7 @@ const combinedWithRental = estimatePresentation({
   ...estimate,
   itemized: false,
   includeTotalsCard: true,
-  visibleTotals: { rentalEquipment: true, total: true },
+  visibleTotals: { material: false, labor: false, rentalEquipment: true, total: true },
   lines: [
     {itemType:"Device",description:"Materials and labor",quantity:1,materialUnitCost:1908.20,laborMhPerUnit:0,laborRate:0},
     {itemType:"Rental Equipment",description:"Scissor lift",quantity:1,rentalDays:1,materialUnitCost:185,deliveryFee:175,pickupFee:175,environmentalFeePercent:2,equipmentCoveragePercent:15,rentalTaxPercent:9.75},
@@ -246,7 +246,11 @@ assert(key !== estimatePdfPreviewKey({
 }, branding), "preview key follows the header");
 assert(key !== estimatePdfPreviewKey({ ...estimate, overhead: 25, profit: 20 }, branding), "preview key follows markup");
 assert(key !== estimatePdfPreviewKey({ ...estimate, materialMarkup: 25 }, branding), "preview key follows material markup");
-assert(key !== estimatePdfPreviewKey({ ...estimate, rentalEquipmentMarkup: 25 }, branding), "preview key follows rental equipment markup");
+assert(key !== estimatePdfPreviewKey({
+  ...estimate,
+  rentalEquipmentMarkup: 25,
+  lines: [...estimate.lines, {itemType:"Rental Equipment",quantity:1,rentalDays:1,materialUnitCost:100}],
+}, branding), "preview key follows rental equipment markup when rental lines exist");
 assert(key !== estimatePdfPreviewKey({ ...estimate, includeTotalsCard: true }, branding), "preview key follows totals card opt-in");
 assert(key !== estimatePdfPreviewKey(estimate, { ...branding, companyName: "Other Electric" }), "preview key follows branding");
 assert(key !== estimatePdfPreviewKey(estimate, { ...branding, logoStretchX: 220, logoStretchY: 70 }), "preview key follows independent logo stretch");

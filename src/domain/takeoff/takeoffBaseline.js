@@ -35,7 +35,7 @@ function summarize(name, fixture, options = {}) {
     meetsDetection: score.meetsDetection,
     typeRecalls: score.typeRecalls,
     missed: score.unmatchedTruth.slice(0, 12).map((item) => `${item.type}@${item.sheet}`),
-    extras: score.extraMarks.slice(0, 8).map((mark) => `${mark.typeCode || mark.abbr}@${mark.sheet}`),
+    extras: score.extraMarks.slice(0, 8).map((mark) => `${mark.typeCode || mark.abbr}@${mark.sheet}:${Number(mark.x).toFixed(2)},${Number(mark.y).toFixed(2)} [${mark.matchedFrom || "unknown"}; ${mark.detectionSources?.join("+") || "no-source"}]`),
     wrongHovers: (score.wrongHovers || []).length,
     failedMarkers: (score.failedMarkers || []).length,
     report: formatAccuracyReport(score),

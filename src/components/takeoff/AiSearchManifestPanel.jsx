@@ -3,11 +3,11 @@ import { cn } from "@/lib/utils";
 import { tradeById } from "@/domain/takeoff/trades";
 
 export default function AiSearchManifestPanel({ manifest, trade, diagnostics = [] }) {
-  if (!manifest?.sheets?.length) return null;
+  if (!manifest?.sheets?.length && !diagnostics?.length) return null;
   return (
     <details className="shrink-0 border-t border-border bg-card px-3 py-1.5">
       <summary className="cursor-pointer text-xs font-semibold text-foreground">
-        AI search · {tradeById(trade).label} · {manifest.foundTypes} found · {manifest.notFoundTypes} not found · {manifest.reviewTypes} review
+        AI search · {tradeById(trade).label} · {manifest?.foundTypes || 0} found · {manifest?.notFoundTypes || 0} not found · {manifest?.reviewTypes || 0} review
       </summary>
       {diagnostics.length > 0 && <div className="mt-2 rounded-md border border-border bg-background p-2">
         <div className="mb-2 text-xs font-bold">Sheet coverage · {diagnostics.filter((row) => row.scanned).length}/{diagnostics.length} scanned</div>
@@ -20,7 +20,7 @@ export default function AiSearchManifestPanel({ manifest, trade, diagnostics = [
         </div>
       </div>}
       <div className="mt-2 max-h-40 space-y-2 overflow-auto pb-1">
-        {manifest.sheets.map((sheet) => (
+        {(manifest?.sheets || []).map((sheet) => (
           <div key={sheet.page} className="rounded-lg border border-border bg-background p-2">
             <div className="mb-1 flex items-center justify-between gap-2">
               <div className="text-xs font-bold">

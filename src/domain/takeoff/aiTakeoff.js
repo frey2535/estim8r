@@ -295,7 +295,7 @@ function shapeHintForToken(text, dictionary) {
 
 function placementAllowed(point, options = {}) {
   if (!point) return false;
-  if (isSheetChrome(point) || isTitleBlockLetter(point)) return false;
+  if (isSheetChrome(point) || (!options.adaptive && isTitleBlockLetter(point))) return false;
   if (isTitleBlockRegion(point, options.tokens || [])) return false;
   if (!options.adaptive && !options.sitePlan && isNotesOrTitleBand(point)) return false;
   return true;

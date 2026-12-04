@@ -1,5 +1,10 @@
 function clean(value) { return String(value ?? "").trim(); }
 function key(value) { return clean(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+export function normalizeSupplierUnit(value) {
+  const raw = clean(value).toUpperCase().replace(/\s+/g, " ");
+  return ({ EACH:"EA", EACHES:"EA", PCS:"EA", PC:"EA", FT:"LF", FEET:"LF", "LINEAR FOOT":"LF", "LINEAR FEET":"LF", THOUSAND:"M", HUNDRED:"C", ROLL:"REEL", ROLLS:"REEL", BOXES:"BOX" })[raw] || raw;
+}
+
 function money(value) { if (!clean(value)) return null; const n = Number(clean(value).replace(/[$,]/g, "")); return Number.isFinite(n) && n >= 0 ? n : null; }
 
 /**
@@ -13,8 +18,11 @@ export function parseSupplierPriceCsv(text, { supplier = "", effectiveDate = "",
   const col = (...names) => headers.findIndex((h) => names.includes(h));
   const description = col("description", "item description", "product description", "item");
   const model = col("model", "model number", "catalog", "catalog number", "sku", "part number");
-  const price = col("price", "unit price", "unit cost", "cost", "net price");
-  const unit = col("unit", "uom");
+  const price = col("price", "unit price", "unit cost", "cost", "net price", "each price");
+  const unit = col("unit", "uom", "unit of measure", "selling unit", "price unit");
+  const quantity = col("quantity", "qty", "quoted quantity", "order quantity");
+  const unitPrice = col("unit price", "unit cost", "net unit price", "each price", "price per unit");
+  const extended = col("extended price", "extended amount", "line total", "total price", "amount");
   if (price < 0 || (description < 0 && model < 0)) throw new Error("CSV needs a description or model/SKU column and a unit price/cost column.");
   return rows.slice(1).map((row, index) => ({
     id: "supplier-price-" + index + "-" + key(row[model] || row[description]),
@@ -23,8 +31,10 @@ export function parseSupplierPriceCsv(text, { supplier = "", effectiveDate = "",
     reference: clean(reference),
     description: description >= 0 ? clean(row[description]) : "",
     model: model >= 0 ? clean(row[model]) : "",
-    unit: unit >= 0 ? clean(row[unit]) : "",
-    unitCost: money(row[price]),
+    unit: unit >= 0 ? normalizeSupplierUnit(row[unit]) : "",
+    quantity: quantity >= 0 ? money(row[quantity]) : null,
+    unitCost: money(row[unitPrice >= 0 ? unitPrice : price]),
+    extendedPrice: extended >= 0 ? money(row[extended]) : null,
   })).filter((row) => row.unitCost != null && (row.description || row.model));
 }
 
@@ -84,7 +94,7 @@ function parseCsv(text) {
 /** Exact part and compatible pricing unit only; never apply fuzzy matches automatically. */
 export function exactQuoteOffer(line, rows) {
   const part = clean(line.model || line.modelNumber || line.catalogNumber).toUpperCase();
-  const normalizeUnit = value => ({EACH:"EA",FT:"LF",FEET:"LF"}[clean(value).toUpperCase()] || clean(value).toUpperCase());
+  const normalizeUnit = normalizeSupplierUnit;
   const unit = normalizeUnit(line.unit);
   if (!part || !unit) return null;
   const matches = rows.filter(row => clean(row.model).toUpperCase() === part && normalizeUnit(row.unit) === unit && row.unitCost != null);

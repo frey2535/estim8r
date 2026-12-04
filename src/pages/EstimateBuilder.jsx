@@ -224,7 +224,7 @@ export default function EstimateBuilder() {
         const match = matches.find(entry => entry.item.id === row.laborItemId);
         if (!match || Number(row.quantity) === match.quantity) return row;
         changed = true;
-        return { ...row, quantity: match.quantity };
+        return { ...row, quantity: String(match.quantity) };
       });
       for (const { item, quantity } of matches) {
         if (next.some(row => row.laborItemId === item.id)) continue;

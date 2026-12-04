@@ -125,7 +125,7 @@ export async function syncEstimatePhotos(estimateId) {
     if (downloadError) throw downloadError;
     const remoteItem = (remote || []).find(item => item.name === id);
     const meta = remoteItem?.metadata || {};
-    const file = new File([data], meta.name || id, { type: data.type || "application/octet-stream" });
+    const file = new File([data], (typeof meta.name === "string" ? meta.name : id), { type: data.type || "application/octet-stream" });
     const record = { id, estimateId, name: file.name, mimeType: file.type, size: file.size,
       createdAt: new Date().toISOString(), description: "", file, syncStatus: "synced" };
     await updateEstimatePhoto(record);

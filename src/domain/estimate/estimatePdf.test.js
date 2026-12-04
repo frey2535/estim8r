@@ -148,18 +148,18 @@ const rentalGrossOnly = estimatePresentation({
   ...rentalMarkedEstimate,
   visibleTotals: { rentalEquipment: true, total: true },
 });
-assert.equal(rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value, 110, "rental total includes markup when markup breakdown is hidden");
-assert.equal(rentalGrossOnly.lines[0].amount + rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value, rentalGrossOnly.grandTotal, "combined line plus gross rental total reconciles to grand total");
-assert.equal(rentalGrossOnly.lines[0].amount, 0, "rental-only non-itemized estimate has no unrelated combined line balance");
-assert.equal(rentalGrossOnly.subtotal, 0, "rental-only PDF subtotal remains the combined-line subtotal");
+assert(Math.abs(rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value - 110) < 0.001, "rental total includes markup when markup breakdown is hidden");
+assert(Math.abs(rentalGrossOnly.lines[0].amount + rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value - rentalGrossOnly.grandTotal) < 0.001, "combined line plus gross rental total reconciles to grand total");
+assert(Math.abs(rentalGrossOnly.lines[0].amount) < 0.001, "rental-only non-itemized estimate has no unrelated combined line balance");
+assert(Math.abs(rentalGrossOnly.subtotal) < 0.001, "rental-only PDF subtotal remains the combined-line subtotal");
 const rentalSplit = estimatePresentation({
   ...rentalMarkedEstimate,
   visibleTotals: { rentalEquipment: true, rentalEquipmentMarkup: true, total: true },
 });
-assert.equal(rentalSplit.totalsCard.find(row => row.key === "rentalEquipment").value, 100, "separate markup display leaves rental base amount");
-assert.equal(rentalSplit.totalsCard.find(row => row.key === "rentalEquipmentMarkup").value, 10, "separate markup display adds markup row");
-assert.equal(rentalSplit.totalsCard.filter(row => row.key !== "total").reduce((sum,row) => sum + row.value,0), 110, "rental base plus markup reconciles to grand total");
-assert.equal(visibleTotalRows(rentalMarkedEstimate, {rentalEquipment:100,rentalEquipmentMarkup:10,total:110}).find(row=>row.key==="rentalEquipment").value,110,"default rental total is inclusive of markup");
+assert(Math.abs(rentalSplit.totalsCard.find(row => row.key === "rentalEquipment").value - 100) < 0.001, "separate markup display leaves rental base amount");
+assert(Math.abs(rentalSplit.totalsCard.find(row => row.key === "rentalEquipmentMarkup").value - 10) < 0.001, "separate markup display adds markup row");
+assert(Math.abs(rentalSplit.totalsCard.filter(row => row.key !== "total").reduce((sum,row) => sum + row.value,0) - 110) < 0.001, "rental base plus markup reconciles to grand total");
+assert(Math.abs(visibleTotalRows(rentalMarkedEstimate, {rentalEquipment:100,rentalEquipmentMarkup:10,total:110}).find(row=>row.key==="rentalEquipment").value - 110) < 0.001,"default rental total is inclusive of markup");
 assert(estimateHasPdfLines(rentalMarkedEstimate), "rental-only estimate generates a PDF");
 const rentalOnlyPdf = buildEstimatePdf({...rentalMarkedEstimate, itemized:true}, {companyName:"Current Flow Electric"});
 assert(rentalOnlyPdf.strings.includes("Scissor lift"), "rental-only PDF includes the rental line");

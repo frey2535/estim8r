@@ -22,7 +22,12 @@ export function materialQuoteQuantity(line) {
 export function estimateRentalEquipmentCost(line) {
   if (line?.itemType !== "Rental Equipment") return 0;
   const positive = value => Math.max(0, Number(value) || 0);
-  return positive(line.quantity) * positive(line.rentalDays) * positive(line.materialUnitCost) + positive(line.deliveryFee) + positive(line.pickupFee);
+  const rentalBase = positive(line.quantity) * positive(line.rentalDays) * positive(line.materialUnitCost);
+  const environmentalFee = rentalBase * positive(line.environmentalFeePercent) / 100;
+  const equipmentCoverage = rentalBase * positive(line.equipmentCoveragePercent) / 100;
+  const beforeTax = rentalBase + environmentalFee + equipmentCoverage + positive(line.deliveryFee) + positive(line.pickupFee);
+  const tax = beforeTax * positive(line.rentalTaxPercent) / 100;
+  return beforeTax + tax;
 }
 export function estimateMaterialCost(line) {
   if (line?.itemType === "Rental Equipment") return 0;

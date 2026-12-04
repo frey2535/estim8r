@@ -115,6 +115,7 @@ export function formatBaselineMarkdown(baseline) {
     lines.push("");
     lines.push("```");
     lines.push(item.report);
+    if (item.extras?.length) lines.push(`false-positive samples: ${item.extras.join("; ")}`);
     lines.push("```");
     lines.push("");
   }

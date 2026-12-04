@@ -338,6 +338,7 @@ export default function TakeoffWorkspace() {
   const [studioPanel, setStudioPanel] = useState("quantities");
   const [aiPages, setAiPages] = useState([]);
   const [searchManifest, setSearchManifest] = useState(null);
+  const [sheetDiagnostics, setSheetDiagnostics] = useState([]);
   const [emptyNoticeDismissed, setEmptyNoticeDismissed] = useState(false);
   const [confirmedCoverageIds, setConfirmedCoverageIds] = useState([]);
   const [confirmedEmptySheets, setConfirmedEmptySheets] = useState({});
@@ -1594,6 +1595,7 @@ export default function TakeoffWorkspace() {
         projectPrototypes: projectPrototypesFromCorrections(marks),
       });
       setSearchManifest(planned.searchManifest || null);
+      setSheetDiagnostics(planned.sheetDiagnostics || []);
       // Distinguish a failed/empty scan from a genuine zero-symbol result.
       // This is especially important on mobile where the PDF may render while
       // text and vector extraction produce no usable symbol candidates.
@@ -2901,7 +2903,7 @@ export default function TakeoffWorkspace() {
             </div>
           </div>
           <div className="hidden lg:block">
-            <AiSearchManifestPanel manifest={searchManifest} trade={trade} />
+            <AiSearchManifestPanel manifest={searchManifest} trade={trade} diagnostics={sheetDiagnostics} />
             <div className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">{activeTool.label}</span>
               <span className="truncate">{measureLabel || status}</span>

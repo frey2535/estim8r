@@ -1,4 +1,4 @@
-import { estimateMaterialCost } from "./materialQuantity.js";
+import { estimateMaterialCost, estimateRentalEquipmentCost } from "./materialQuantity.js";
 import { buildReviewMarkupPages } from "../takeoff/markupPages.js";
 import { includedLines } from "./presentation.js";
 import { estimateLineHours, estimateLineLaborCost } from "./manualLineLabor.js";
@@ -364,11 +364,12 @@ export function downloadBlob(blob, fileName) {
 export function estimateTotals(estimate) {
   const lines = includedLines(estimate);
   return lines.reduce((acc, line) => {
+    acc.rentalEquipment += estimateRentalEquipmentCost(line);
     acc.material += estimateMaterialCost(line);
     acc.hours += estimateLineHours(line);
     acc.labor += estimateLineLaborCost(line);
     return acc;
-  }, { material: 0, hours: 0, labor: 0 });
+  }, { material: 0, rentalEquipment: 0, hours: 0, labor: 0 });
 }
 
 /**
@@ -378,7 +379,7 @@ export function estimateGrandTotal(estimate) {
   const totals = estimateTotals(estimate);
   const materialMarkup = totals.material * ((Number(estimate?.materialMarkup) || 0) / 100);
   const material = totals.material + materialMarkup;
-  const direct = material + totals.labor;
+  const direct = material + totals.rentalEquipment + totals.labor;
   const contingency = direct * ((Number(estimate?.contingency) || 0) / 100);
   const overheadBase = direct + contingency;
   const overhead = overheadBase * ((Number(estimate?.overhead) || 0) / 100);

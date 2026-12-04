@@ -172,6 +172,18 @@ assert(money.material === 100, `material ${money.material}`);
 assert(money.labor === 100, `labor ${money.labor}`);
 assert(Math.abs(money.total - 242) < 0.001, `grand ${money.total}`);
 
+const rentalTotals = estimateGrandTotal({
+  overhead: 0, profit: 0, materialMarkup: 20,
+  lines: [
+    {itemType:"Rental Equipment",quantity:2,rentalDays:3,materialUnitCost:350,deliveryFee:150,pickupFee:150},
+    {quantity:120,materialQuantity:1000,materialUnitCost:1.5,laborMhPerUnit:0,laborRate:0},
+  ],
+});
+assert.equal(rentalTotals.material, 1800, "rental equipment excluded from material total and material markup");
+assert.equal(rentalTotals.rentalEquipment, 2250, "rental equipment has separate total");
+assert.equal(rentalTotals.labor, 0, "rental equipment excluded from labor total");
+assert.equal(rentalTotals.total, 4050, "rental equipment remains included in grand total");
+
 const itemizedMoney = estimateGrandTotal({
   itemized: true,
   overhead: 10,

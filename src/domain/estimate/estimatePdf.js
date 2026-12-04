@@ -1,4 +1,4 @@
-import { estimateMaterialCost } from "./materialQuantity.js";
+import { estimateMaterialCost, estimateRentalEquipmentCost } from "./materialQuantity.js";
 import { formatMoney } from "./formatMoney.js";
 import { jsPDF } from "jspdf";
 import { brandingLayout, normalizeBranding, resolveLogoBox } from "./branding.js";
@@ -117,7 +117,8 @@ export function estimatePresentation(estimate) {
         const qty = Number(line.quantity) || 0;
         const material = estimateMaterialCost(line);
         const labor = estimateLineLaborCost(line);
-        const amount = material + labor;
+        const rentalEquipment = estimateRentalEquipmentCost(line);
+        const amount = material + labor + rentalEquipment;
         return {
           itemType: line.itemType || "",
           category: line.category || "",
@@ -126,6 +127,7 @@ export function estimatePresentation(estimate) {
           unit: line.unit || "",
           material,
           labor,
+          rentalEquipment,
           unitPrice: qty ? amount / qty : amount,
           amount,
           notes: line.notes || "",

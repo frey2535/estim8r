@@ -14,6 +14,8 @@ assert.equal(materialQuantity({ quantity: 120, purchasePackage: { unit: "REEL", 
 const rental = { itemType: "Rental Equipment", quantity: 2, rentalDays: 3, materialUnitCost: 350, deliveryFee: 150, pickupFee: 150 };
 assert.equal(estimateMaterialCost(rental), 0);
 assert.equal(estimateRentalEquipmentCost(rental), 2250);
+const catRental = {itemType:"Rental Equipment",quantity:1,rentalDays:1,materialUnitCost:185,deliveryFee:175,pickupFee:175,environmentalFeePercent:2,equipmentCoveragePercent:15,rentalTaxPercent:9.75};
+assert.equal(estimateRentalEquipmentCost(catRental), 621.68);
 assert.equal(estimateRentalEquipmentCost({...rental, quantity:1}), 1200);
 assert.equal(estimateRentalEquipmentCost({...rental, rentalDays:1}), 850);
 assert.equal(estimateRentalEquipmentCost({...rental, deliveryFee:0, pickupFee:0}), 2100);

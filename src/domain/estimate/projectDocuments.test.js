@@ -226,6 +226,11 @@ assert(
     !== estimateContentFingerprint({ id: "est_abc", materialMarkup: 0, lines: [{ quantity: 1 }] }),
   "material markup changes the sync fingerprint",
 );
+assert.notEqual(
+  estimateContentFingerprint({ id: "est_abc", rentalEquipmentMarkup: 15, lines: [{ quantity: 1 }] }),
+  estimateContentFingerprint({ id: "est_abc", rentalEquipmentMarkup: 0, lines: [{ quantity: 1 }] }),
+  "rental equipment markup changes the sync fingerprint",
+);
 
 const memory = globalThis.localStorage;
 if (!memory) {

@@ -32,6 +32,8 @@ const marked = planSheetCoverage(plan, [
 ]);
 assert(marked.scannedCount >= 1 && marked.complete === false, "partial detections do not complete the sheet");
 assert(marked.unresolvedRegions.every((region) => region.typeCode === "UNSCANNED"), "unresolved cells become review regions");
+const peripheral = planSheetCoverage(plan, [{ type: "count", sheet: 52, x: 90, y: 94, typeCode: "GFI" }]);
+assert(peripheral.scannedCount === 1, "right/bottom edge device is included in sheet coverage");
 
 const full = planSheetCoverage(plan, coverageFill(52));
 assert(full.complete === true && full.unscannedCount === 0, "a fully analyzed plan can complete");

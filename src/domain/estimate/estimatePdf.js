@@ -112,6 +112,10 @@ export function estimatePresentation(estimate) {
   const visible = resolveVisibleTotals(estimate);
   const sourceLines = includedLines(estimate);
   const itemized = Boolean(estimate?.itemized);
+  const separatelyShownTotals = includeTotalsCard(estimate)
+    ? visibleTotalRows(estimate, moneyTotals).filter((row) => row.key !== "total").reduce((sum, row) => sum + row.value, 0)
+    : 0;
+  const combinedBalance = Math.max(0, moneyTotals.total - separatelyShownTotals);
   const lines = itemized
     ? sourceLines.map((line) => {
         const qty = Number(line.quantity) || 0;
@@ -141,8 +145,8 @@ export function estimatePresentation(estimate) {
         unit: "LS",
         material: 0,
         labor: 0,
-        unitPrice: moneyTotals.total,
-        amount: moneyTotals.total,
+        unitPrice: combinedBalance,
+        amount: combinedBalance,
         notes: "",
       }];
   return {

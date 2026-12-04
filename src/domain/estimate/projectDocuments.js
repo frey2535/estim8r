@@ -379,7 +379,8 @@ export function estimateGrandTotal(estimate) {
   const totals = estimateTotals(estimate);
   const materialMarkup = totals.material * ((Number(estimate?.materialMarkup) || 0) / 100);
   const material = totals.material + materialMarkup;
-  const direct = material + totals.rentalEquipment + totals.labor;
+  const rentalEquipmentMarkup = totals.rentalEquipment * ((Number(estimate?.rentalEquipmentMarkup) || 0) / 100);
+  const direct = material + totals.rentalEquipment + rentalEquipmentMarkup + totals.labor;
   const contingency = direct * ((Number(estimate?.contingency) || 0) / 100);
   const overheadBase = direct + contingency;
   const overhead = overheadBase * ((Number(estimate?.overhead) || 0) / 100);
@@ -391,6 +392,7 @@ export function estimateGrandTotal(estimate) {
     ...totals,
     material,
     materialMarkup,
+    rentalEquipmentMarkup,
     direct,
     contingency,
     overhead,

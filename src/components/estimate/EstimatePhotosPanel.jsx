@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, Trash2, FileText } from "lucide-react";
 import { extractQuoteDocument } from "@/domain/estimate/quoteDocument";
 import { parseSupplierQuoteText } from "@/domain/estimate/supplierQuoteExtraction";
-import { exactQuoteOffer } from "@/domain/estimate/supplierPriceIntelligence";
 import { requireSupabase } from "@/api/supabaseClient";
 import { addEstimatePhoto, deleteSyncedEstimatePhoto, listEstimatePhotos, syncEstimatePhotos, updateEstimatePhoto } from "@/domain/estimate/estimatePhotos";
 

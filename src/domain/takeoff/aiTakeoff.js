@@ -2047,10 +2047,11 @@ export function buildAiMarks({
     const rasterCandidates = rasterCandidatesFromPage(page).length;
     const legendTargets = searchManifest.sheets.find((sheet) => Number(sheet.page) === Number(page.page))?.symbols?.length || 0;
     const status = !scanned ? "not-scanned"
-      : !legendTargets ? "no-legend-targets"
-        : !(page.paths || []).length && !rasterCandidates ? "no-symbol-geometry"
+      : !(page.paths || []).length && !rasterCandidates ? "no-symbol-geometry"
+        : !acceptedDevices && !reviewCandidates && !legendTargets ? "no-legend-targets"
           : !acceptedDevices && !reviewCandidates ? "no-matches"
-            : reviewCandidates ? "review-required" : "detected";
+            : reviewCandidates ? "review-required"
+              : !legendTargets ? "detected-no-legend" : "detected";
     return {
       page: page.page,
       sheetId: page.sheetId || findSheetId(page.tokens || []),

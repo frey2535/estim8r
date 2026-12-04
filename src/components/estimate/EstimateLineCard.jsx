@@ -52,7 +52,7 @@ export default function EstimateLineCard({
   const qty = Number(row.quantity) || 0;
   const material = estimateMaterialCost(row);
   const rentalEquipment = estimateRentalEquipmentCost(row);
-  const lineTotal = material + rentalEquipment + estimateLineLaborCost(row);
+  const lineTotal = material + rentalEquipment + labor;
   const hours = estimateLineHours(row, laborItem);
   const labor = estimateLineLaborCost(row, laborItem);
   const qtyHint = conduitQtyHint(row, laborItem);
@@ -162,7 +162,7 @@ export default function EstimateLineCard({
             </p>
           ) : null}
 
-          <button type="button" aria-expanded={editingOpen} aria-label={`${editingOpen ? "Collapse" : "Edit"} line ${index + 1}`} onClick={() => setEditingOpen((open) => !open)} className="mt-2 flex min-h-[44px] w-full items-center justify-between rounded-md border border-current/10 bg-background/75 px-3 py-2 text-left text-sm font-semibold hover:bg-background">\n            <span>{editingOpen ? "Done editing" : "Edit item"}</span>\n            <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">{formatMoney(material + rentalEquipment)} material/rental · {formatMoney(lineTotal)} total {editingOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</span>\n          </button>\n          {editingOpen ? <div className="mt-2 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-7 lg:gap-2">
+          <button type="button" aria-expanded={editingOpen} aria-label={`${editingOpen ? "Collapse" : "Edit"} line ${index + 1}`} onClick={() => setEditingOpen((open) => !open)} className="mt-2 flex min-h-[44px] w-full items-center justify-between rounded-md border border-current/10 bg-background/75 px-3 py-2 text-left text-sm font-semibold hover:bg-background">\n            <span>{editingOpen ? "Done editing" : "Edit item"}</span>\n            <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">{row.itemType === "Rental Equipment" ? `${formatMoney(rentalEquipment)} rental` : `${formatMoney(material)} material`} · {formatMoney(labor)} labor · {formatMoney(lineTotal)} total {editingOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</span>\n          </button>\n          {editingOpen ? <div className="mt-2 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-7 lg:gap-2">
             <Field label="Type">
               <Sel value={row.itemType} vals={LINE_TYPES} set={(v) => onPatch?.(row.id, "itemType", v)} placeholder="Type" />
             </Field>

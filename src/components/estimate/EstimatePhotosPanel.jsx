@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, Trash2, FileText } from "lucide-react";
-import { addAndSyncEstimatePhoto, deleteSyncedEstimatePhoto, listEstimatePhotos, syncEstimatePhotos, updateEstimatePhoto } from "@/domain/estimate/estimatePhotos";
+import { addEstimatePhoto, deleteSyncedEstimatePhoto, listEstimatePhotos, syncEstimatePhotos, updateEstimatePhoto } from "@/domain/estimate/estimatePhotos";
 
 export default function EstimatePhotosPanel({ estimateId }) {
   const galleryRef = useRef(null);
@@ -14,7 +14,15 @@ export default function EstimatePhotosPanel({ estimateId }) {
     return () => { active = false; };
   }, [estimateId]);
 
-  async function refresh() { setPhotos(await syncEstimatePhotos(estimateId)); }
+  async function refresh() { setPhotos(await syncEstimatePhotos(estimateId)); setError(""); }
+
+  async function retrySync() {
+    if (busy) return;
+    setBusy(true);
+    try { await refresh(); }
+    catch (err) { setError(err.message || "Cloud synchronization failed. Local attachments are preserved."); }
+    finally { setBusy(false); }
+  }
 
   async function upload(event) {
     const files = Array.from(event.target.files || []);
@@ -23,9 +31,16 @@ export default function EstimatePhotosPanel({ estimateId }) {
     setBusy(true);
     setError("");
     try {
-      for (const file of files) await addAndSyncEstimatePhoto(estimateId, file);
-      await refresh();
-    } catch (err) { setError(err.message || "Unable to save attachment."); }
+      for (const file of files) {
+        const record = await addEstimatePhoto(estimateId, file);
+        setPhotos((current) => [record, ...current.filter((item) => item.id !== record.id)]);
+      }
+      try { await refresh(); }
+      catch (syncError) {
+        setPhotos(await listEstimatePhotos(estimateId));
+        setError("Attachment saved on this device. Cloud sync is unavailable: " + (syncError.message || "Unknown error") + ". Your local copy is preserved; retry after storage is repaired.");
+      }
+    } catch (err) { setPhotos(await listEstimatePhotos(estimateId)); setError(err.message || "Unable to save attachment."); }
     finally { setBusy(false); }
   }
 
@@ -47,7 +62,7 @@ export default function EstimatePhotosPanel({ estimateId }) {
         </div>
       </div>
       {busy && <p role="status">Saving attachments...</p>}
-      {error && <p role="alert" className="text-red-600">{error}</p>}
+      {error && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600"><span>{error}</span><button type="button" disabled={busy} onClick={retrySync} className="rounded border px-3 py-1 text-foreground">Retry cloud sync</button></div>}
       {!photos.length && <p className="text-sm text-muted-foreground">No estimate attachments yet.</p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {photos.map((photo) => <PhotoCard key={photo.id} photo={photo} onDelete={() => remove(photo)} onChange={async (description) => {

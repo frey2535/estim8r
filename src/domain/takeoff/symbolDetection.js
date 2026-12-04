@@ -69,11 +69,34 @@ export function isPlotStampToken(token, tokens = []) {
 /**
  * @param {any} token
  */
-export function isPlanInterior(token) {
+export function isPlanInterior(token, options = {}) {
   const x = Number(token?.x);
   const y = Number(token?.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  if (options.adaptive === true) return x >= 1 && x <= 99 && y >= 1 && y <= 99;
   return x >= 7 && x <= 76 && y >= 10 && y <= 88;
+}
+
+/**
+ * Reject tokens/marks physically located in an identified title-block field,
+ * rather than excluding an arbitrary fixed percentage of every drawing.
+ * @param {any} point
+ * @param {any[]} tokens
+ */
+export function isTitleBlockRegion(point, tokens = []) {
+  const x = Number(point?.x);
+  const y = Number(point?.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const field = /^(?:sheet(?:\s*(?:no|number|title))?|drawn\s*by|checked\s*by|designed\s*by|approved\s*by|date|scale|project\s*(?:no|number)|job\s*(?:no|number)|revision|rev\.?|issued\s*for|dwg\.?\s*no\.?|drawing\s*(?:no|number))\s*:?$/i;
+  return (tokens || []).some((token) => {
+    const text = String(token?.text || "").trim();
+    if (!field.test(text)) return false;
+    const tx = Number(token?.x);
+    const ty = Number(token?.y);
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return false;
+    if (tx < 68 && ty < 78) return false;
+    return Math.hypot(x - tx, y - ty) <= 3.2;
+  });
 }
 
 /**
@@ -489,7 +512,8 @@ export function shouldAcceptPlanToken(token, tokens = [], options = {}) {
   if (isLegendClusterToken(token, tokens) || isLegendClusterToken(marked, tokens)) return false;
   if (isFixtureLegendStripToken(token, tokens) || isFixtureLegendStripToken(marked, tokens)) return false;
   if (isScheduleNoteContext(token, tokens) || isScheduleNoteContext(marked, tokens)) return false;
-  if (!options.sitePlan && (isNotesOrTitleBand(token) || isNotesOrTitleBand(marked))) return false;
+  if (isTitleBlockRegion(token, tokens)) return false;
+  if (!options.adaptive && !options.sitePlan && (isNotesOrTitleBand(token) || isNotesOrTitleBand(marked))) return false;
   if (isCircuitCalloutToken(token, tokens)) {
     const lightingType = options.planType === "lighting" && isLightingFixtureCode(marked.text);
     if (!(lightingType && hasNearbyFixtureBody(token, options.paths))) return false;
@@ -524,7 +548,7 @@ export function shouldAcceptPlanToken(token, tokens = [], options = {}) {
     const dy = Math.abs((Number(other.y) || 0) - (Number(token?.y) || 0));
     return dx < 4 && dy < 2.2 && /^(?:E\/M|1E|2E|3E|EMERGENCY)$/i.test(normalizeTypeMark(other.text));
   })) return false;
-  if (isBareTypeCode(marked.text) && !isPlanInterior(token)) return false;
+  if (isBareTypeCode(marked.text) && !isPlanInterior(token, { adaptive: options.adaptive === true })) return false;
   return true;
 }
 

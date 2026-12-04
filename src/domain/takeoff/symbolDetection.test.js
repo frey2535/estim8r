@@ -11,6 +11,7 @@ import {
   isReferenceCallout,
   isScheduleNoteContext,
   isTitleBlockLetter,
+  isSheetGridTick,
   isPlanInterior,
   isTitleBlockRegion,
   isTypContextToken,
@@ -33,6 +34,9 @@ assert(!isPlanInterior({x:90,y:42}),"legacy strict bounds remain available to no
 assert(isTitleBlockRegion({x:91,y:94},[{text:"SHEET NO",x:91,y:94}]),"explicit sheet-number title-block fields are recognized");
 assert(!isTitleBlockRegion({x:91,y:42},[{text:"SHEET NO",x:91,y:94}]),"title-block rejection is spatially local, not a whole right-side exclusion");
 assert(shouldAcceptPlanToken({text:"GFI",x:90,y:42},[],{adaptive:true}),"right-side plan devices are not silently excluded by a fixed x cutoff");
+assert(shouldAcceptPlanToken({text:"GFI",x:94,y:45},[],{adaptive:true}),"valid devices near the far right edge are not rejected as title-block letters");
+assert(!isSheetGridTick({text:"1",x:5,y:40}),"legacy grid tick detection remains strict");
+assert(!isSheetGridTick({text:"1",x:5,y:40},{adaptive:true}),"adaptive scan does not classify all near-left plan content as grid ticks");
 assert(!shouldAcceptPlanToken({text:"GFI",x:91,y:94},[{text:"SHEET NO",x:91,y:94}],{adaptive:true}),"actual title-block fields remain excluded");
 assert(isReferenceCallout("R16.3"), "R16.3 is a revision/reference, not a fixture");
 assert(isReferenceCallout("R34.3"), "R34.3 is a revision/reference, not a fixture");

@@ -183,6 +183,20 @@ assert.equal(rentalTotals.material, 1800, "rental equipment excluded from materi
 assert.equal(rentalTotals.rentalEquipment, 2250, "rental equipment has separate total");
 assert.equal(rentalTotals.labor, 0, "rental equipment excluded from labor total");
 assert.equal(rentalTotals.total, 4050, "rental equipment remains included in grand total");
+const markedRentalTotals = estimateGrandTotal({
+  rentalEquipmentMarkup: 10, overhead: 0, profit: 0,
+  lines: [{itemType:"Rental Equipment",quantity:2,rentalDays:3,materialUnitCost:350,deliveryFee:150,pickupFee:150}],
+});
+assert.equal(markedRentalTotals.rentalEquipment, 2250, "rental markup does not alter the underlying rental cost");
+assert.equal(markedRentalTotals.rentalEquipmentMarkup, 225, "rental markup is calculated only on rental equipment cost");
+assert.equal(markedRentalTotals.total, 2475, "rental equipment markup is included in the grand total");
+const cascadedRentalTotals = estimateGrandTotal({
+  rentalEquipmentMarkup: 10, overhead: 10, profit: 10,
+  lines: [{itemType:"Rental Equipment",quantity:2,rentalDays:3,materialUnitCost:350,deliveryFee:150,pickupFee:150}],
+});
+assert.equal(cascadedRentalTotals.overhead, 247.5, "overhead includes rental equipment markup");
+assert.equal(cascadedRentalTotals.profit, 272.25, "profit includes rental equipment markup and overhead");
+assert.equal(cascadedRentalTotals.total, 2994.75, "rental markup flows through all downstream markups");
 
 const itemizedMoney = estimateGrandTotal({
   itemized: true,

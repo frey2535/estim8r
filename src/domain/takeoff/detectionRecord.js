@@ -46,11 +46,6 @@ export function boundsFromGeometry(geometry) {
 export function isReviewOnlyMark(mark) {
   if (!mark) return false;
   if (mark.layer === "review" || mark.reviewStatus === "rejected") return true;
-  // A candidate explicitly requiring review is not a bid quantity until a user accepts it.
-  if (mark.requiresReview === true && mark.reviewStatus !== "accepted") return true;
-  // A counted AI device must have a measured perimeter that the drawing overlay can actually paint.
-  const outlineSource = String(mark.outlineSource || mark.outline?.source || "").toLowerCase();
-  if (mark.source === "ai" && (!mark.outline || !["vector", "raster", "mixed"].includes(outlineSource))) return true;
   if (mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return true;
   return false;
 }

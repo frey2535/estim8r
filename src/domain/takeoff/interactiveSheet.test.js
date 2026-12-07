@@ -35,7 +35,7 @@ const room = { kind: "rect", cx: 50, cy: 50, w: 20, h: 16 };
 const border = { kind: "rect", cx: 50, cy: 50, w: 96, h: 96 };
 
 assert.equal(classifySheetPath(symbol), "symbol");
-assert.equal(classifySheetPath(line), "circuit");
+assert.equal(classifySheetPath(line), "line-candidate", "long thin geometry is only a candidate, not automatically an electrical circuit");
 assert.equal(classifySheetPath(room), "room");
 assert.equal(classifySheetPath(border), null, "sheet border is not a room");
 
@@ -43,7 +43,7 @@ const objects = buildDrawingObjectLayer({
   pages: [{ page: 2, paths: [symbol, line, room, border] }],
 });
 assert.equal(countInteractiveObjects(objects).symbols, 1);
-assert.equal(countInteractiveObjects(objects).circuits, 1);
+assert.equal(countInteractiveObjects(objects).circuits, 0, "an isolated long/thin CAD line is not a circuit");
 assert.equal(countInteractiveObjects(objects).rooms, 1);
 
 const symbolHit = hitDrawingObject(objects, { x: 10, y: 12 }, 2);
@@ -79,7 +79,11 @@ const recognizedFallbackObjects = buildDrawingObjectLayer({
 });
 const fallbackHit = hitDrawingObject(recognizedFallbackObjects, { x: 14.45, y: 16 }, 2);
 assert.equal(fallbackHit?.sourceMarkId, "detected-os-no-outline", "detected point devices without outlines still have a selectable live chip");
-const lineHit = hitDrawingObject(objects, { x: 40, y: 20 }, 2);
+assert.equal(hitDrawingObject(objects, { x: 40, y: 20 }, 2), null, "isolated CAD line is not selectable as a circuit");
+const circuitPath = { kind: "path", cx: 40, cy: 20, w: 18, h: 0.2, points: [{ x: 31, y: 20 }, { x: 40, y: 20.2 }, { x: 49, y: 20 } ] };
+const circuitObjects = buildDrawingObjectLayer({ pages: [{ page: 2, tokens: [{ text: "LN1-9", x: 40, y: 20.4 }], paths: [circuitPath] }] });
+assert.equal(countInteractiveObjects(circuitObjects).circuits, 1, "tagged multi-vertex electrical route is recognized");
+const lineHit = hitDrawingObject(circuitObjects, { x: 40, y: 20.2 }, 2);
 assert.equal(lineHit.objectKind, "circuit");
 assert.equal(hitDrawingObject(objects, { x: 55, y: 50 }, 2)?.objectKind, "room", "a click inside the room and off the line selects the room");
 assert.equal(hitDrawingObject(objects, { x: 39.9, y: 50 }, 2)?.objectKind, "room", "a click on the room wall stroke selects the room");
@@ -194,7 +198,7 @@ const sheetGeometry = sheetGeometryFromConstructedPaths([{
 }], (x, y) => ({ x, y }));
 assert.equal(sheetGeometry.length, 2, "line and room geometry stay available without becoming symbols");
 const fromSheet = buildDrawingObjectLayer({ pages: [{ page: 1, paths: [], sheetGeometry }] });
-assert.equal(countInteractiveObjects(fromSheet).circuits, 1);
+assert.equal(countInteractiveObjects(fromSheet).circuits, 0, "two-point CAD stroke is not promoted to a circuit");
 assert.equal(countInteractiveObjects(fromSheet).rooms, 1);
 assert.equal(countInteractiveObjects(fromSheet).symbols, 0);
 

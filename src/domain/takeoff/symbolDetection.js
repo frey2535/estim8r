@@ -484,7 +484,15 @@ export function isPersistedPlanDetection(mark, pageKinds = {}) {
   if (!mark) return false;
   if (mark.type !== "count" && mark.type !== "drop") return false;
   if (mark.source === "legend") return false;
-  if (mark.reviewStatus === "rejected" || mark.layer === "review" || mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return false;
+  if (mark.reviewStatus === "rejected" || mark.layer === "review" || mark.requiresReview === true || mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return false;
+  if (mark.source === "ai") {
+    const outline = mark.outline;
+    const source = String(mark.outlineSource || outline?.source || "").toLowerCase();
+    if (!outline || source === "text") return false;
+    if (outline.kind === "path" && (outline.points || []).length < 3) return false;
+    if (outline.kind === "composite" && !(outline.parts || []).length) return false;
+    if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return false;
+  }
   if (isNonPlanSheetKind(pageKinds[mark.sheet])) return false;
   return true;
 }

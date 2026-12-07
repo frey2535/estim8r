@@ -1,5 +1,5 @@
 import { buildAiMarks } from "./aiTakeoff.js";
-import { bidDeviceMarks, isReviewOnlyMark } from "./detectionRecord.js";
+import { pipelineDetectionMarks, isReviewOnlyMark } from "./detectionRecord.js";
 import { legendHoverData } from "./legendHover.js";
 import {
   LABEL_AUTHORITY,
@@ -83,7 +83,10 @@ export function scoreTakeoffAccuracy(fixture, options = {}) {
     maxHomeruns: 8,
     conduit: options.conduit,
   });
-  const counts = bidDeviceMarks(result.marks);
+  // Accuracy scoring measures detector output independently of automatic bid eligibility.
+  // Review-only candidates still count as detections for recall/classification; they
+  // must not enter production quantity rollups until accepted by the review workflow.
+  const counts = pipelineDetectionMarks(result.marks);
   const unresolvedCandidates = (result.marks || []).filter((mark) => (
     (mark.type === "count" || mark.type === "drop") && isReviewOnlyMark(mark)
   ));

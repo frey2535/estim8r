@@ -485,6 +485,8 @@ export function isPersistedPlanDetection(mark, pageKinds = {}) {
   if (mark.type !== "count" && mark.type !== "drop") return false;
   if (mark.source === "legend") return false;
   if (mark.reviewStatus === "rejected" || mark.layer === "review" || mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return false;
+  // Unresolved AI candidates remain review work, not persisted estimate quantities.
+  if (mark.requiresReview === true && mark.reviewStatus !== "accepted") return false;
   if (isNonPlanSheetKind(pageKinds[mark.sheet])) return false;
   return true;
 }

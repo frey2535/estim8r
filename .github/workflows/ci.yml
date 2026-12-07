@@ -44,6 +44,8 @@ jobs:
         run: node src/domain/takeoff/pottsvilleAccuracy.test.js
       - name: Takeoff pinch viewport math
         run: node src/lib/sheetViewport.test.js
+      - name: Plan vs schedule reconciliation
+        run: node src/domain/takeoff/countReconciliation.test.js
       - name: Estimate totals and markup
         run: node src/domain/estimate/projectDocuments.test.js
       - name: Estimate PDF and presentation

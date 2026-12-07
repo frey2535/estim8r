@@ -1,4 +1,5 @@
 name: Estim8r CI
+# Re-run validation after man-hours totals mapping correction.
 # Estimate workflow tests cover rental equipment markup, PDF totals and persistence.
 # Re-run validation after the rental fee test expectations were aligned with current fee calculations.
 # PDF regression tests isolate customer-visible totals and preview changes with rental rows.

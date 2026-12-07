@@ -6,6 +6,8 @@
  */
 import {
   DEVICE_CHIP_R,
+  DEVICE_FILL_OPACITY,
+  DEVICE_INTERIOR_INSET,
   displayDeviceOutline,
   ellipseRadiiFromOutline,
   markHasUncertainPaintBoundary,
@@ -19,6 +21,9 @@ function assert(condition, message) {
     process.exitCode = 1;
   }
 }
+
+assert(DEVICE_FILL_OPACITY >= 0.6, "counted symbols have clearly visible interior fill");
+assert(DEVICE_INTERIOR_INSET < 1 && DEVICE_INTERIOR_INSET >= 0.9, "fill is inset inside the measured perimeter");
 
 const troffer = {
   id: "troffer",

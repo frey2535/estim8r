@@ -56,13 +56,37 @@ export function isReviewOnlyMark(mark) {
 }
 
 /**
+ * Automatic bid eligibility is stricter than detection/review pipeline eligibility.
+ * Keep this gate at the quantity boundary so it cannot suppress candidate generation,
+ * matching, or benchmark detection upstream.
+ * @param {any} mark
+ */
+export function isAutoBidEligibleMark(mark) {
+  if (isReviewOnlyMark(mark) || mark?.requiresReview === true) return false;
+  if (mark?.source === "ai") {
+    const outline = mark.outline;
+    const source = String(mark.outlineSource || outline?.source || "").toLowerCase();
+    if (!outline || source === "text") return false;
+    if (outline.kind === "path" && (outline.points || []).length < 3) return false;
+    if (outline.kind === "composite" && !(outline.parts || []).length) return false;
+    if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return false;
+  }
+  return true;
+}
+
+/**
  * @param {any} marks
  */
-export function bidDeviceMarks(marks = []) {
+export function pipelineDetectionMarks(marks = []) {
   return (marks || []).filter((mark) => (
     (mark?.type === "count" || mark?.type === "drop")
     && !isReviewOnlyMark(mark)
   ));
+}
+
+/** Marks allowed into the automatic bid quantity output. */
+export function bidDeviceMarks(marks = []) {
+  return pipelineDetectionMarks(marks).filter(isAutoBidEligibleMark);
 }
 
 /**

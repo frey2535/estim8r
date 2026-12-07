@@ -1124,7 +1124,10 @@ function Sel({ value, vals, set, placeholder = "" }) {
 }
 
 function Sum({ label, value }) {
-  return <div className="flex justify-between border-b border-border py-2 text-sm"><span className="text-muted-foreground">{label}</span><strong>{formatMoney(value)}</strong></div>;
+  // Summary rows include currency and non-currency totals (e.g. man-hours).
+  // Formatting "12.50 hrs" as money converted it to $0.00.
+  const displayValue = typeof value === "number" ? formatMoney(value) : String(value ?? "");
+  return <div className="flex justify-between border-b border-border py-2 text-sm"><span className="text-muted-foreground">{label}</span><strong>{displayValue}</strong></div>;
 }
 
 

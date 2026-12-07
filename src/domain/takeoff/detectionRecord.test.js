@@ -72,7 +72,7 @@ assert(pointFromGeometry({ cx: null, cy: 12 }) === null, "null x is not a valid 
 assert(pointFromGeometry({ cx: 12, cy: "" }) === null, "blank y is not a valid origin");
 assert(pointFromGeometry({ cx: 0, cy: 0 })?.x === 0, "real zero coordinates remain valid");
 assert(boundsFromGeometry({ cx: 10, cy: 12, w: -0.3, h: 0.2 }) === null, "negative symbol width is invalid");
-assert(!isReviewOnlyMark(textOnly), "a classified text-on-symbol device is still a bid count");
+assert(isReviewOnlyMark(textOnly), "text-only detections stay in review until a measurable perimeter is found");
 
 const review = reviewCandidateMark({
   trade: "electrical",
@@ -83,10 +83,12 @@ const review = reviewCandidateMark({
   scores: { visual: 0.76, legend: 0.76, vector: 0.76 },
 });
 assert(isReviewOnlyMark(review), "mid-confidence visual stays UNKNOWN/REVIEW instead of being deleted");
+const flagged = { ...body, id: "flagged", requiresReview: true };
+assert(isReviewOnlyMark(flagged), "any unresolved requiresReview detection is excluded from bid quantities");
 assert(review.type === "count" && review.typeCode === "UNKNOWN", "review candidate remains a visible mark");
 assert(review.symbolBodyLocation.x === 15 && review.layer === "review", "review marker still sits on the candidate body");
-assert(persistedPlanDeviceCount([body, textOnly, review], { 50: "drawing" }) === 2, "review-only marks do not inflate persisted bid counts");
-assert(bidDeviceMarks([body, textOnly, review]).length === 2, "bidDeviceMarks excludes UNKNOWN/REVIEW");
+assert(persistedPlanDeviceCount([body, textOnly, review], { 50: "drawing" }) === 1, "text-only and review-only marks do not inflate persisted bid counts");
+assert(bidDeviceMarks([body, textOnly, review]).length === 1, "bidDeviceMarks includes only detections with paintable bodies");
 
 const rejected = { ...body, id: "rejected-device", reviewStatus: "rejected" };
 assert(isReviewOnlyMark(rejected), "rejected detection is excluded from accepted bid devices");

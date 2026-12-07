@@ -52,7 +52,9 @@ export function visibleTotalRows(estimate, moneyTotals) {
       key: option.key,
       label: option.label,
       unit: option.key === "manHours" ? "hrs" : "currency",
-      value: option.key === "rentalEquipment" && !visible.rentalEquipmentMarkup
+      value: option.key === "manHours"
+        ? Number(moneyTotals?.hours) || 0
+        : option.key === "rentalEquipment" && !visible.rentalEquipmentMarkup
         ? (Number(moneyTotals?.rentalEquipment) || 0) + (Number(moneyTotals?.rentalEquipmentMarkup) || 0)
         : Number(moneyTotals?.[option.key]) || 0,
     }));

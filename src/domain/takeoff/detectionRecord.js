@@ -45,8 +45,18 @@ export function boundsFromGeometry(geometry) {
  */
 export function isReviewOnlyMark(mark) {
   if (!mark) return false;
-  if (mark.layer === "review" || mark.reviewStatus === "rejected") return true;
+  if (mark.layer === "review" || mark.reviewStatus === "rejected" || mark.requiresReview === true) return true;
   if (mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return true;
+  // An AI detection without a measured, paintable perimeter is a review
+  // candidate, not a bid quantity. This keeps counts and visible fills aligned.
+  if (mark.source === "ai") {
+    const outline = mark.outline;
+    const source = String(mark.outlineSource || outline?.source || "").toLowerCase();
+    if (!outline || source === "text") return true;
+    if (outline.kind === "path" && (outline.points || []).length < 3) return true;
+    if (outline.kind === "composite" && !(outline.parts || []).length) return true;
+    if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return true;
+  }
   return false;
 }
 

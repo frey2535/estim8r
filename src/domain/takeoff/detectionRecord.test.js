@@ -87,7 +87,7 @@ const review = reviewCandidateMark({
 });
 assert(isReviewOnlyMark(review), "mid-confidence visual stays UNKNOWN/REVIEW instead of being deleted");
 const flagged = { ...body, id: "flagged", requiresReview: true };
-assert(isReviewOnlyMark(flagged), "any unresolved requiresReview detection is excluded from bid quantities");
+assert(!isReviewOnlyMark(flagged) && !isAutoBidEligibleMark(flagged), "unresolved detections remain in detector pipeline but are excluded from bid quantities");
 assert(review.type === "count" && review.typeCode === "UNKNOWN", "review candidate remains a visible mark");
 assert(review.symbolBodyLocation.x === 15 && review.layer === "review", "review marker still sits on the candidate body");
 assert(persistedPlanDeviceCount([body, textOnly, review], { 50: "drawing" }) === 1, "text-only and review-only marks do not inflate persisted bid counts");

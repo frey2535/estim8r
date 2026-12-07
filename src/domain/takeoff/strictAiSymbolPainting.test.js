@@ -64,6 +64,10 @@ const manual = {
 };
 
 assert(!planOverlayMarks([review, aiVector]).some((mark) => mark.id === "review"), "review candidates must not paint on normal plan");
+const pending = { ...aiVector, id: "pending", requiresReview: true, reviewStatus: "pending" };
+const accepted = { ...pending, id: "accepted", reviewStatus: "accepted" };
+assert(!planOverlayMarks([pending]).some((mark) => mark.id === "pending"), "pending detections stay off the bid drawing until accepted");
+assert(planOverlayMarks([accepted]).some((mark) => mark.id === "accepted"), "user-accepted detections appear on the bid drawing");
 assert(deviceOutline(aiWithoutGeometry) === null, "AI without symbol-body geometry must not paint a fallback mark");
 assert(deviceOutline(aiTextOnly) === null, "text-only AI detection must not paint a fallback mark");
 assert(displayDeviceOutline(aiWithoutGeometry) === null, "accepted AI detection without geometry must not invent a locator on a number");

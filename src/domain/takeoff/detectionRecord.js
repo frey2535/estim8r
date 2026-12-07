@@ -72,11 +72,16 @@ export function isAutoBidEligibleMark(mark) {
 /**
  * @param {any} marks
  */
-export function bidDeviceMarks(marks = []) {
+export function pipelineDetectionMarks(marks = []) {
   return (marks || []).filter((mark) => (
     (mark?.type === "count" || mark?.type === "drop")
     && !isReviewOnlyMark(mark)
   ));
+}
+
+/** Marks allowed into the automatic bid quantity output. */
+export function bidDeviceMarks(marks = []) {
+  return pipelineDetectionMarks(marks).filter(isAutoBidEligibleMark);
 }
 
 /**

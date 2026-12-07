@@ -1,6 +1,7 @@
 export const DEFAULT_VISIBLE_TOTALS = {
   material: true,
   rentalEquipment: true,
+  rentalEquipmentMarkup: false,
   materialMarkup: false,
   labor: true,
   contingency: false,
@@ -13,6 +14,7 @@ export const DEFAULT_VISIBLE_TOTALS = {
 export const TOTAL_OPTIONS = [
   { key: "material", label: "Material Total" },
   { key: "rentalEquipment", label: "Rental Equipment" },
+  { key: "rentalEquipmentMarkup", label: "Rental equipment markup" },
   { key: "materialMarkup", label: "Material markup" },
   { key: "labor", label: "Labor Total" },
   { key: "contingency", label: "Contingency" },
@@ -47,7 +49,9 @@ export function visibleTotalRows(estimate, moneyTotals) {
     .map((option) => ({
       key: option.key,
       label: option.label,
-      value: Number(moneyTotals?.[option.key]) || 0,
+      value: option.key === "rentalEquipment" && !visible.rentalEquipmentMarkup
+        ? (Number(moneyTotals?.rentalEquipment) || 0) + (Number(moneyTotals?.rentalEquipmentMarkup) || 0)
+        : Number(moneyTotals?.[option.key]) || 0,
     }));
 }
 

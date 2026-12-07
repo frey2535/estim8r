@@ -1,5 +1,5 @@
 import { estimateContentFingerprint } from "./projectDocuments.js";
-import { includeTotalsCard, resolveVisibleTotals } from "./presentation.js";
+import { includeTotalsCard, resolveVisibleTotals, visibleTotalRows } from "./presentation.js";
 import {
   buildEstimatePdf,
   createEstimatePdfPreview,
@@ -70,6 +70,7 @@ assert(presentation.includeTotalsCard === false, "totals card stays off the cust
 assert(presentation.totalsCard.length === 0, "default presentation has no totals card rows");
 assert(includeTotalsCard({}) === false, "existing estimates do not include the totals card");
 assert(resolveVisibleTotals({}).materialMarkup === false, "existing estimates hide the material markup line");
+assert(resolveVisibleTotals({}).rentalEquipmentMarkup === false, "existing estimates hide the rental markup breakdown line");
 assert(resolveVisibleTotals({ visibleTotals: { material: true } }).materialMarkup === false, "saved totals without the key stay hidden");
 assert(!("crew" in presentation), "presentation omits crew");
 assert(!("factors" in presentation), "presentation omits productivity factors");
@@ -126,7 +127,7 @@ const combinedWithRental = estimatePresentation({
   ...estimate,
   itemized: false,
   includeTotalsCard: true,
-  visibleTotals: { rentalEquipment: true, total: true },
+  visibleTotals: { material: false, labor: false, rentalEquipment: true, total: true },
   lines: [
     {itemType:"Device",description:"Materials and labor",quantity:1,materialUnitCost:1908.20,laborMhPerUnit:0,laborRate:0},
     {itemType:"Rental Equipment",description:"Scissor lift",quantity:1,rentalDays:1,materialUnitCost:185,deliveryFee:175,pickupFee:175,environmentalFeePercent:2,equipmentCoveragePercent:15,rentalTaxPercent:9.75},
@@ -134,6 +135,35 @@ const combinedWithRental = estimatePresentation({
 });
 assert(Math.abs(combinedWithRental.lines[0].amount - (combinedWithRental.grandTotal - 621.68)) < 0.01, "combined materials and labor subtract separately displayed rental equipment");
 assert(Math.abs(combinedWithRental.lines[0].amount + combinedWithRental.totalsCard.find(row => row.key === "rentalEquipment").value - combinedWithRental.grandTotal) < 0.01, "combined line plus rental row equals estimate grand total");
+const rentalMarkedEstimate = {
+  ...estimate,
+  itemized: false,
+  includeTotalsCard: true,
+  rentalEquipmentMarkup: 10,
+  overhead: 0,
+  profit: 0,
+  lines: [{itemType:"Rental Equipment",description:"Scissor lift",quantity:1,rentalDays:1,materialUnitCost:100,deliveryFee:0,pickupFee:0}],
+};
+const rentalGrossOnly = estimatePresentation({
+  ...rentalMarkedEstimate,
+  visibleTotals: { rentalEquipment: true, total: true },
+});
+assert(Math.abs(rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value - 110) < 0.001, "rental total includes markup when markup breakdown is hidden");
+assert(Math.abs(rentalGrossOnly.lines[0].amount + rentalGrossOnly.totalsCard.find(row => row.key === "rentalEquipment").value - rentalGrossOnly.grandTotal) < 0.001, "combined line plus gross rental total reconciles to grand total");
+assert(Math.abs(rentalGrossOnly.lines[0].amount) < 0.001, "rental-only non-itemized estimate has no unrelated combined line balance");
+assert(Math.abs(rentalGrossOnly.subtotal) < 0.001, "rental-only PDF subtotal remains the combined-line subtotal");
+const rentalSplit = estimatePresentation({
+  ...rentalMarkedEstimate,
+  visibleTotals: { rentalEquipment: true, rentalEquipmentMarkup: true, total: true },
+});
+assert(Math.abs(rentalSplit.totalsCard.find(row => row.key === "rentalEquipment").value - 100) < 0.001, "separate markup display leaves rental base amount");
+assert(Math.abs(rentalSplit.totalsCard.find(row => row.key === "rentalEquipmentMarkup").value - 10) < 0.001, "separate markup display adds markup row");
+assert(Math.abs(rentalSplit.totalsCard.filter(row => row.key !== "total").reduce((sum,row) => sum + row.value,0) - 110) < 0.001, "rental base plus markup reconciles to grand total");
+assert(Math.abs(visibleTotalRows(rentalMarkedEstimate, {rentalEquipment:100,rentalEquipmentMarkup:10,total:110}).find(row=>row.key==="rentalEquipment").value - 110) < 0.001,"default rental total is inclusive of markup");
+assert(estimateHasPdfLines(rentalMarkedEstimate), "rental-only estimate generates a PDF");
+const rentalOnlyPdf = buildEstimatePdf({...rentalMarkedEstimate, itemized:true}, {companyName:"Current Flow Electric"});
+assert(rentalOnlyPdf.strings.includes("Scissor lift"), "rental-only PDF includes the rental line");
+
 const itemized = estimatePresentation({
   ...estimate,
   itemized: true,
@@ -216,6 +246,11 @@ assert(key !== estimatePdfPreviewKey({
 }, branding), "preview key follows the header");
 assert(key !== estimatePdfPreviewKey({ ...estimate, overhead: 25, profit: 20 }, branding), "preview key follows markup");
 assert(key !== estimatePdfPreviewKey({ ...estimate, materialMarkup: 25 }, branding), "preview key follows material markup");
+assert(key !== estimatePdfPreviewKey({
+  ...estimate,
+  rentalEquipmentMarkup: 25,
+  lines: [...estimate.lines, {itemType:"Rental Equipment",quantity:1,rentalDays:1,materialUnitCost:100}],
+}, branding), "preview key follows rental equipment markup when rental lines exist");
 assert(key !== estimatePdfPreviewKey({ ...estimate, includeTotalsCard: true }, branding), "preview key follows totals card opt-in");
 assert(key !== estimatePdfPreviewKey(estimate, { ...branding, companyName: "Other Electric" }), "preview key follows branding");
 assert(key !== estimatePdfPreviewKey(estimate, { ...branding, logoStretchX: 220, logoStretchY: 70 }), "preview key follows independent logo stretch");

@@ -194,7 +194,8 @@ export function estimateHasPdfLines(estimate) {
     const qty = Number(line?.quantity) || 0;
     const material = estimateMaterialCost(line);
     const labor = estimateLineLaborCost(line);
-    return Boolean(label || material || labor);
+    const rentalEquipment = estimateRentalEquipmentCost(line);
+    return Boolean(label || material || labor || rentalEquipment);
   });
 }
 

@@ -80,11 +80,14 @@ const markedSave = writeEstimate({
   header: { projectName: "Markup Job" },
   lines: [{ id: "3", description: "Wire", quantity: 10, materialUnitCost: 2 }],
   materialMarkup: 15,
+  rentalEquipmentMarkup: 12,
   overhead: 10,
   profit: 10,
 });
 assert(markedSave.materialMarkup === 15, "writeEstimate stores material markup on the estimate JSON");
+assert(markedSave.rentalEquipmentMarkup === 12, "writeEstimate stores rental equipment markup on the estimate JSON");
 assert(openEstimateSession({ fileName: "standalone:markup job", fileSize: 0 })?.materialMarkup === 15, "reopened estimate keeps material markup");
+assert(openEstimateSession({ fileName: "standalone:markup job", fileSize: 0 })?.rentalEquipmentMarkup === 12, "reopened estimate keeps rental equipment markup");
 
 const emptyShop = readShopWageBook();
 assert(Object.values(emptyShop).every((wage) => wage === 95), "empty storage uses the $95 shop book");

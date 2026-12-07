@@ -67,7 +67,7 @@ function distanceToPath(point, points) {
 }
 
 function isCircuitTagToken(token) {
-  return CIRCUIT_TAG_RE.test(String(token?.text || "").trim().replace(/\\s+/g, ""));
+  return CIRCUIT_TAG_RE.test(String(token?.text || "").trim().replaceAll(" ", ""));
 }
 
 /**
@@ -203,7 +203,7 @@ export function buildDrawingObjectLayer({ pages = [], detectedMarks = [], trade 
           type: "route",
           tool: "circuit",
           category: "Raceway",
-          symbolLabel: "Line",
+          symbolLabel: "Electrical circuit path",
           abbr: "",
           x: cx,
           y: cy,

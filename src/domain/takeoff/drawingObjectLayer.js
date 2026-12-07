@@ -4,7 +4,7 @@ import { isJunkGeometry, pointHitsOutline } from "./vectorSymbols.js";
 
 const MAX_CIRCUITS = 800;
 const MAX_ROOMS = 120;
-const CIRCUIT_TAG_RE = /^(?:LN|LP|PP|RP|H|L|EM)\\d{1,2}(?:[-–]\\s*\\d{1,3}(?:\\s*,\\s*\\d{1,3})*)?$/i;
+const CIRCUIT_TAG_RE = /^(LN|LP|PP|RP|H|L|EM)[0-9]{1,2}(-[ ]*[0-9]{1,3}(,[ ]*[0-9]{1,3})*)?$/i;
 const KIND_RANK = {
   "recognized-device": 0,
   "unclassified-vector": 1,
@@ -39,9 +39,8 @@ export function classifySheetPath(path) {
   const aspect = long / Math.max(short, 0.001);
   if (long <= 2.4 && short >= 0.1 && aspect <= 4.5 && area <= 6) return "symbol";
   if (long >= 4 && short >= 3 && aspect <= 3.2 && area >= 18 && area <= 4200 && long < 78 && short < 70) return "room";
-  // A long/thin bounding box is not evidence of an electrical circuit. It may
-  // be a dimension, leader, wall edge, underline, or arbitrary CAD stroke.
-  // Circuit classification is contextual and performed by isElectricalCircuitPath.
+  // Long/thin geometry is only a candidate; electrical context is required.
+  if (long >= 1.6 && short <= 0.55 && aspect >= 5 && long < 90) return "line-candidate";
   return null;
 }
 

@@ -156,7 +156,7 @@ const pottsvilleReview = reconcilePlanToSchedule({
 const junkTypes = pottsvilleReview.rows.filter((row) => /ALL|NO|QUANTITIES|W4-2|FX-10|^DS$|10,434|SF/i.test(row.type));
 assert(junkTypes.length === 0, `junk schedule types stay out of the table, got ${junkTypes.map((row) => row.type).join(",")}`);
 assert(!pottsvilleReview.rows.some((row) => row.status === "short" && /ALL|SF|W4|FX|DS|NO|QUANTIT/i.test(row.type)), "junk rows are not flagged short");
-assert(pottsvilleReview.rows.find((row) => row.type === "R")?.planCount === 3, `sheet 50 receptacles are the plan count, got ${pottsvilleReview.rows.find((row) => row.type === "R")?.planCount}`);
+assert(pottsvilleReview.rows.find((row) => row.type === "R")?.planCount === 2, `only the two electrical-sheet receptacles count; the architectural A111 sheet is excluded, got ${pottsvilleReview.rows.find((row) => row.type === "R")?.planCount}`);
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.scheduleQty === 11, "printed type 1 qty remains a check");
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.planCount === 0, "missing lighting type stays 0 on the plan");
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.status === "short", "real missing fixture type can still show short");

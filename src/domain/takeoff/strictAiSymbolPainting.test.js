@@ -1,4 +1,5 @@
 import { deviceOutline, displayDeviceOutline, outlineExtent, paintDeviceOutline, planOverlayMarks } from "./deviceStyles.js";
+import { isReviewOnlyMark } from "./detectionRecord.js";
 
 function assert(condition, message) {
   if (!condition) {
@@ -69,6 +70,7 @@ const accepted = { ...pending, id: "accepted", reviewStatus: "accepted" };
 assert(!planOverlayMarks([pending]).some((mark) => mark.id === "pending"), "pending detections stay off the bid drawing until accepted");
 assert(planOverlayMarks([accepted]).some((mark) => mark.id === "accepted"), "user-accepted detections appear on the bid drawing");
 assert(deviceOutline(aiWithoutGeometry) === null, "AI without symbol-body geometry must not paint a fallback mark");
+assert(isReviewOnlyMark(aiWithoutGeometry), "AI without a measured perimeter cannot be counted as a bid device");
 assert(deviceOutline(aiTextOnly) === null, "text-only AI detection must not paint a fallback mark");
 assert(displayDeviceOutline(aiWithoutGeometry) === null, "accepted AI detection without geometry must not invent a locator on a number");
 assert(displayDeviceOutline(aiTextOnly) === null, "text-located AI detection must not paint the outside number");

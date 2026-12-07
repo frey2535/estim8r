@@ -1,5 +1,5 @@
 import { isPrintedFixtureType, looksLikeElectricalPlan, parseScheduleRows, scheduleQuantityFromTokens } from "./drawing-docs.js";
-import { pageMatchesTrade } from "./sheetDiscipline.js";
+import { electricalSheetLooksLikePlan, pageMatchesTrade, tradeFromSheetId } from "./sheetDiscipline.js";
 import { isAbbreviationJunkType, isNonPlanSheetKind, isNotesOrTitleBand, normalizeTypeMark, taggedEquipmentCode } from "./symbolDetection.js";
 
 export { scheduleQuantityFromTokens };
@@ -48,7 +48,20 @@ export function markTypeKey(mark) {
  */
 export function sheetAllowsPlanCount(mark, pageKinds = {}, pages = []) {
   const page = (pages || []).find((item) => Number(item.page) === Number(mark?.sheet));
-  if (page) return looksLikeElectricalPlan(page);
+  if (page) {
+    const kind = String(page.kind || "").toLowerCase();
+    const discipline = String(page.discipline || "").toLowerCase();
+    if (isNonPlanSheetKind(kind) || /schedule|legend|detail|riser|one.?line|spec|cover|index/.test(kind)) return false;
+    if (discipline && discipline !== "electrical") return false;
+    if (looksLikeElectricalPlan(page)) return true;
+    // Match the permissive CAD/geometry fallback used by shouldScanWithDictionary.
+    // A weak or missing title must not cause reconciliation to throw away marks
+    // from an E1xx-E4xx electrical plan that the AI scan already accepted.
+    const sheetId = page.sheetId || "";
+    if (electricalSheetLooksLikePlan(sheetId) && (page.paths || []).length >= 12) return true;
+    if (kind === "drawing" && (discipline === "electrical" || tradeFromSheetId(sheetId) === "electrical")) return true;
+    return false;
+  }
   const kind = pageKinds?.[mark?.sheet];
   if (kind === "drawing") return true;
   if (isNonPlanSheetKind(kind)) return false;

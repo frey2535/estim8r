@@ -50,6 +50,11 @@ const marks = [
 const pageKinds = { 2: "drawing", 8: "legend" };
 const result = reconcilePlanToSchedule({ marks, pages, pageKinds, trade: "electrical" });
 assert(result.persistedCount === 2, `persisted count is the plan, got ${result.persistedCount}`);
+const reviewPending = { type: "count", sheet: 2, typeCode: "R", abbr: "R", requiresReview: true, reviewStatus: "pending" };
+const reviewAccepted = { ...reviewPending, reviewStatus: "accepted" };
+const reviewGate = reconcilePlanToSchedule({ marks: [...marks.slice(0, 2), reviewPending, reviewAccepted], pages: [pages[0]], pageKinds: { 2: "drawing" } });
+assert(reviewGate.persistedCount === 3, "pending review candidates are excluded while user-accepted detections count");
+assert(reviewGate.rows.find((row) => row.type === "R")?.planCount === 1, "unaccepted AI candidates do not inflate the device type count");
 assert(persistedPlanDeviceCount(marks, pageKinds) === 2, "legend-row marks are not persisted");
 assert(result.rows.find((row) => row.type === "R")?.planCount === 1, "R plan count is 1");
 assert(result.rows.find((row) => row.type === "R")?.scheduleQty === 24, "R schedule qty stays 24 for review");

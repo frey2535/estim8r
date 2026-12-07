@@ -81,6 +81,8 @@ export function isPlanCountMark(mark, pageKinds = {}, pages = []) {
   if (!mark) return false;
   if (mark.type !== "count" && mark.type !== "drop") return false;
   if (mark.source === "legend") return false;
+  // AI candidates awaiting confirmation must never inflate the estimate total.
+  if (mark.requiresReview === true && mark.reviewStatus !== "accepted") return false;
   if (isNotesOrTitleBand(mark)) return false;
   if (!sheetAllowsPlanCount(mark, pageKinds, pages)) return false;
   const key = markTypeKey(mark);

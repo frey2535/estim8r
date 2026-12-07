@@ -113,7 +113,7 @@ export function estimatePresentation(estimate) {
   const sourceLines = includedLines(estimate);
   const itemized = Boolean(estimate?.itemized);
   const separatelyShownTotals = includeTotalsCard(estimate)
-    ? visibleTotalRows(estimate, moneyTotals).filter((row) => row.key !== "total").reduce((sum, row) => sum + row.value, 0)
+    ? visibleTotalRows(estimate, moneyTotals).filter((row) => row.key !== "total" && row.unit !== "hrs").reduce((sum, row) => sum + row.value, 0)
     : 0;
   const combinedBalance = Math.max(0, moneyTotals.total - separatelyShownTotals);
   const lines = itemized
@@ -649,7 +649,7 @@ export function buildEstimatePdf(estimate, brandingInput) {
       doc.setTextColor(...docText);
       write(isTotal ? "ESTIMATE TOTAL" : row.label, totalsX, y);
       if (isTotal) doc.setTextColor(22, 163, 74);
-      write(money(row.value), pageW - margin, y, { align: "right" });
+      write(row.unit === "hrs" ? `${Number(row.value || 0).toFixed(2)} hrs` : money(row.value), pageW - margin, y, { align: "right" });
       doc.setTextColor(...docText);
       y += 13;
     });

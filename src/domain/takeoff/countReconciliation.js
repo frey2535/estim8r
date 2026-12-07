@@ -51,7 +51,10 @@ export function sheetAllowsPlanCount(mark, pageKinds = {}, pages = []) {
   if (page) {
     const kind = String(page.kind || "").toLowerCase();
     const discipline = String(page.discipline || "").toLowerCase();
-    if (isNonPlanSheetKind(kind) || /schedule|legend|detail|riser|one.?line|spec|cover|index/.test(kind)) return false;
+    // "other" is an uncertain classifier result, not proof that a page is
+    // non-plan. Check positive electrical-plan evidence before applying the
+    // broad non-plan-kind predicate (which includes "other").
+    if (/schedule|legend|detail|riser|one.?line|spec|cover|index|rendering|photo|comcheck/.test(kind)) return false;
     if (discipline && discipline !== "electrical") return false;
     if (looksLikeElectricalPlan(page)) return true;
     // Match the permissive CAD/geometry fallback used by shouldScanWithDictionary.
@@ -59,7 +62,8 @@ export function sheetAllowsPlanCount(mark, pageKinds = {}, pages = []) {
     // from an E1xx-E4xx electrical plan that the AI scan already accepted.
     const sheetId = page.sheetId || "";
     if (electricalSheetLooksLikePlan(sheetId) && (page.paths || []).length >= 12) return true;
-    if (kind === "drawing" && (discipline === "electrical" || tradeFromSheetId(sheetId) === "electrical")) return true;
+    if ((kind === "drawing" || pageKinds?.[mark?.sheet] === "drawing")
+      && (discipline === "electrical" || tradeFromSheetId(sheetId) === "electrical" || looksLikeElectricalPlan(page))) return true;
     return false;
   }
   const kind = pageKinds?.[mark?.sheet];

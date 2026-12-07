@@ -487,6 +487,9 @@ export function isPersistedPlanDetection(mark, pageKinds = {}) {
   if (mark.reviewStatus === "rejected" || mark.layer === "review" || mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return false;
   // Unresolved AI candidates remain review work, not persisted estimate quantities.
   if (mark.requiresReview === true && mark.reviewStatus !== "accepted") return false;
+  // Do not count an AI device unless its measured perimeter can be painted on the plan.
+  const outlineSource = String(mark.outlineSource || mark.outline?.source || "").toLowerCase();
+  if (mark.source === "ai" && (!mark.outline || !["vector", "raster", "mixed"].includes(outlineSource))) return false;
   if (isNonPlanSheetKind(pageKinds[mark.sheet])) return false;
   return true;
 }

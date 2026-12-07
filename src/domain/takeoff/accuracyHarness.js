@@ -86,9 +86,16 @@ export function scoreTakeoffAccuracy(fixture, options = {}) {
   // Accuracy scoring measures detector output independently of automatic bid eligibility.
   // Review-only candidates still count as detections for recall/classification; they
   // must not enter production quantity rollups until accepted by the review workflow.
-  const counts = (result.marks || []).filter((mark) =>
-    mark?.type === "count" || mark?.type === "drop"
-  );
+  const counts = (result.marks || []).filter((mark) => {
+    if (mark?.type !== "count" && mark?.type !== "drop") return false;
+    // Keep the independent detection benchmark comparable to the pre-review-gate
+    // baseline: a typed detection is evidence that the detector found a symbol.
+    // Unknown/rejected/review-layer marks are not detections. Geometry/review
+    // eligibility is measured separately and controls automatic bid quantities.
+    if (mark.layer === "review" || mark.reviewStatus === "rejected") return false;
+    if (mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return false;
+    return true;
+  });
   const unresolvedCandidates = (result.marks || []).filter((mark) => (
     (mark.type === "count" || mark.type === "drop") && isReviewOnlyMark(mark)
   ));

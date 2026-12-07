@@ -1,4 +1,5 @@
 import { isPrintedFixtureType, looksLikeElectricalPlan, parseScheduleRows, scheduleQuantityFromTokens } from "./drawing-docs.js";
+import { isAutoBidEligibleMark } from "./detectionRecord.js";
 import { electricalSheetLooksLikePlan, pageMatchesTrade, tradeFromSheetId } from "./sheetDiscipline.js";
 import { isAbbreviationJunkType, isNonPlanSheetKind, isNotesOrTitleBand, normalizeTypeMark, taggedEquipmentCode } from "./symbolDetection.js";
 
@@ -82,7 +83,9 @@ export function isPlanCountMark(mark, pageKinds = {}, pages = []) {
   if (mark.type !== "count" && mark.type !== "drop") return false;
   if (mark.source === "legend") return false;
   // AI candidates awaiting confirmation must never inflate the estimate total.
-  if (mark.requiresReview === true && mark.reviewStatus !== "accepted") return false;
+  // Reconciliation must use the same bid-eligibility gate as the quantity rollup:
+  // unresolved and unpaintable AI candidates cannot become counted plan devices.
+  if (!isAutoBidEligibleMark(mark)) return false;
   if (isNotesOrTitleBand(mark)) return false;
   if (!sheetAllowsPlanCount(mark, pageKinds, pages)) return false;
   const key = markTypeKey(mark);

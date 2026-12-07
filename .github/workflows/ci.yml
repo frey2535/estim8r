@@ -47,6 +47,8 @@ jobs:
         run: node src/domain/estimate/projectDocuments.test.js
       - name: Estimate PDF and presentation
         run: node src/domain/estimate/estimatePdf.test.js
+      - name: Total man-hours selectable row
+        run: node src/domain/estimate/estimatePdf.test.js
       - name: Estimate save and reopen
         run: node src/domain/estimate/estimateStore.test.js
       - name: Lint

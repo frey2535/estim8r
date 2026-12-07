@@ -71,6 +71,10 @@ assert(presentation.totalsCard.length === 0, "default presentation has no totals
 assert(includeTotalsCard({}) === false, "existing estimates do not include the totals card");
 assert(resolveVisibleTotals({}).materialMarkup === false, "existing estimates hide the material markup line");
 assert(resolveVisibleTotals({}).rentalEquipmentMarkup === false, "existing estimates hide the rental markup breakdown line");
+assert(resolveVisibleTotals({}).manHours === false, "existing estimates hide total man-hours until selected");
+const hoursRows = visibleTotalRows({ visibleTotals: { manHours: true } }, { hours: 12.345, total: 100 });
+assert(hoursRows.find((row) => row.key === "manHours")?.value === 12.345, "selected man-hours row uses total included installation hours");
+assert(hoursRows.find((row) => row.key === "manHours")?.unit === "hrs", "man-hours row is not treated as currency");
 assert(resolveVisibleTotals({ visibleTotals: { material: true } }).materialMarkup === false, "saved totals without the key stay hidden");
 assert(!("crew" in presentation), "presentation omits crew");
 assert(!("factors" in presentation), "presentation omits productivity factors");

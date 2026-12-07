@@ -4,6 +4,7 @@ import {
   bidDeviceMarks,
   boundsFromGeometry,
   isReviewOnlyMark,
+  isAutoBidEligibleMark,
   nearbyCircuitTag,
   pointFromGeometry,
   reviewCandidateMark,
@@ -72,7 +73,9 @@ assert(pointFromGeometry({ cx: null, cy: 12 }) === null, "null x is not a valid 
 assert(pointFromGeometry({ cx: 12, cy: "" }) === null, "blank y is not a valid origin");
 assert(pointFromGeometry({ cx: 0, cy: 0 })?.x === 0, "real zero coordinates remain valid");
 assert(boundsFromGeometry({ cx: 10, cy: 12, w: -0.3, h: 0.2 }) === null, "negative symbol width is invalid");
-assert(isReviewOnlyMark(textOnly), "text-only detections stay in review until a measurable perimeter is found");
+assert(textOnly.requiresReview && !isReviewOnlyMark(textOnly), "text-only detections remain candidates in the detector pipeline");
+assert(!isAutoBidEligibleMark(textOnly), "text-only detections are excluded from automatic bid quantities");
+assert(isAutoBidEligibleMark(body), "verified vector+legend body is eligible for automatic bid quantity");
 
 const review = reviewCandidateMark({
   trade: "electrical",

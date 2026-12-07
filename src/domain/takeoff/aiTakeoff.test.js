@@ -89,6 +89,9 @@ const planned = buildAiMarks({
   }],
 });
 assert(planned.marks.filter((mark) => mark.symbol === "facp" || mark.abbr === "FACP").length === 0, "AI did not take off fire alarm");
+assert(planned.sheetDiagnostics?.length === 1, "AI reports diagnostics for every source sheet");
+assert(planned.sheetDiagnostics[0].scanned === true, "eligible electrical sheet is reported as scanned");
+assert(Number.isFinite(planned.sheetDiagnostics[0].vectorPaths), "sheet diagnostics expose vector extraction count");
 assert(planned.marks.filter((mark) => mark.tool === "conduit").every((mark) => mark.homerunCount <= 3), "AI conduits stay within the cap");
 assert(planned.marks.some((mark) => mark.tool === "conduit" && mark.conduitSize === '3/4"'), "AI conduit keeps the selected size");
 assert(planned.marks.filter((mark) => mark.tool === "conduit").every((mark) => (mark.points || []).length >= 2), "AI draws conduit lines");

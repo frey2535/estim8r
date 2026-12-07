@@ -12,6 +12,7 @@ import {
   isQuotedTypeMark,
   isReferenceCallout,
   isTitleBlockLetter,
+  isTitleBlockRegion,
   normalizeTypeMark,
   persistedPlanDeviceCount,
   resolveCanSymbol,
@@ -294,8 +295,9 @@ function shapeHintForToken(text, dictionary) {
 
 function placementAllowed(point, options = {}) {
   if (!point) return false;
-  if (isSheetChrome(point) || isTitleBlockLetter(point)) return false;
-  if (!options.sitePlan && isNotesOrTitleBand(point)) return false;
+  if (isSheetChrome(point, { adaptive: options.adaptive === true }) || (!options.adaptive && isTitleBlockLetter(point))) return false;
+  if (isTitleBlockRegion(point, options.tokens || [])) return false;
+  if (!options.adaptive && !options.sitePlan && isNotesOrTitleBand(point)) return false;
   return true;
 }
 
@@ -403,7 +405,7 @@ export function shouldScanWithDictionary(page, trade, dictionary) {
 
   const matchingTypeTokens = (page.tokens || []).filter((token) => (
     codes.has(normalizeTakeoffText(normalizeTypeMark(token?.text)))
-    && isPlanInterior(token)
+    && isPlanInterior(token, { adaptive: true })
     && !isSheetChrome(token)
   ));
 
@@ -434,7 +436,7 @@ export function pagesToScan(pages, trade, dictionary) {
       || looksLikeElectricalPlan(page)
       || ((page.paths || []).length >= 12 && knownLegendCodes(dictionary).size > 0 && (page.tokens || []).some((token) => (
         knownLegendCodes(dictionary).has(normalizeTakeoffText(normalizeTypeMark(token?.text)))
-        && isPlanInterior(token)
+        && isPlanInterior(token, { adaptive: true })
       )));
   });
 }
@@ -1106,7 +1108,7 @@ function addMissingSpecialtyTokenReviewMarks(marks, pages, options = {}) {
     for (const token of page.tokens || []) {
       const code = specialtyTypeCode(token.text);
       if (!code) continue;
-      if (!shouldAcceptPlanToken(token, page.tokens || [], { planType, paths: page.paths || [] })) continue;
+      if (!shouldAcceptPlanToken(token, page.tokens || [], { planType, paths: page.paths || [], adaptive: true })) continue;
       const alreadyCovered = out.some((mark) => {
         if (mark.sheet !== page.page || !specialtyCodesMatch(specialtyTypeCode(mark.typeCode || mark.abbr), code)) return false;
         const labelDist = mark.labelLocation
@@ -1119,7 +1121,7 @@ function addMissingSpecialtyTokenReviewMarks(marks, pages, options = {}) {
       const symbol = matchTradeSymbol(token.text, symbols, aliases, {
         planType,
         nearbyText: nearbyText(token, page.tokens || []),
-        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens || [], { planType, paths: page.paths || [] }),
+        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens || [], { planType, paths: page.paths || [], adaptive: true }),
       });
       if (!symbol) continue;
       const shapeHint = code === "OS" || code === "GFI" || code === "GFI/WP" ? "circle" : "rect";
@@ -1263,7 +1265,7 @@ export function buildAiMarks({
   const timedScan = (page, dictionary, options) => {
     const budget = Math.max(0, Math.min(2800, remainingMs()));
     if (budget < 80) return [];
-    return scanPageByLegendGeometry(page, dictionary, { ...options, timeBudgetMs: budget });
+    return scanPageByLegendGeometry(page, dictionary, { ...options, adaptive: true, timeBudgetMs: budget });
   };
   const anchorIds = new Set(ANCHOR_SYMBOL_IDS[trade] || []);
   let dictionary = attachLegendGeometryPrototypes(legendDictionaryFromPages(pages, drawingSymbols, symbols, trade), pages);
@@ -1281,7 +1283,7 @@ export function buildAiMarks({
   for (const page of scanPages) {
     const sitePlan = isSitePlanPage(page);
     const planType = pagePlanType(page);
-    const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan });
+    const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan, adaptive: true });
     const hits = [];
     for (const token of pageCandidates) {
       const symbol = matchTradeSymbol(token.text, matchSymbols, aliases, {
@@ -1289,7 +1291,7 @@ export function buildAiMarks({
         nearbyText: token.nearbyText,
         sitePlan,
         planType,
-        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan }),
+        reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan, adaptive: true }),
       });
       if (!symbol) continue;
       hits.push({ token, symbol });
@@ -1434,8 +1436,8 @@ export function buildAiMarks({
       // the device — place the fill there instead of inventing an offset or
       // dropping the count. Chrome/title-block stays dropped. A classified
       // token with no symbol body stays as UNKNOWN/REVIEW instead of vanishing.
-      if (geometryPoint && !placementAllowed(geometryPoint, { sitePlan })) continue;
-      if (!geometryPoint && allowsTagOnSymbolFallback(token, symbol) && placementAllowed({ x: token.x, y: token.y }, { sitePlan })) {
+      if (geometryPoint && !placementAllowed(geometryPoint, { sitePlan, adaptive: true, tokens: page.tokens })) continue;
+      if (!geometryPoint && allowsTagOnSymbolFallback(token, symbol) && placementAllowed({ x: token.x, y: token.y }, { sitePlan, adaptive: true, tokens: page.tokens })) {
         const fallbackHint = hint
           || (isLightingFixtureCode(printedCode) || printedCode === "F" || fixtureSizeKey(token.text) || /^(2x4|2x2|1x4|transformer|pad-tx)$/.test(symbol?.id || "")
             ? "rect"
@@ -1561,7 +1563,7 @@ export function buildAiMarks({
       };
       if (isVisualOnlyEquipmentHit(visual, page, placed)) continue;
       if (isVisualOnlySpecialtyHit({ ...visual, geometry }, page, placed)) continue;
-      if (!placementAllowed(placed, { sitePlan })) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens })) continue;
       const duplicate = seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.34);
       if (duplicate) continue;
       const review = reviewCandidateMark({
@@ -1629,7 +1631,7 @@ export function buildAiMarks({
       if (isVisualOnlyEquipmentHit(visual, page, placed)) continue;
       if (!trustedPowerGlyph && isVisualOnlySpecialtyHit({ ...visual, geometry }, page, placed)) continue;
       const titleBand = planType !== "power" && (placed.x > 64 || placed.y < 12);
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
       if (looksLikeHexNoteGlyph(geometry)) continue;
       const existingIndex = counts.findIndex((mark) => mark.sheet === page.page && distance(mark, placed) < 0.34);
       const existing = existingIndex >= 0 ? counts[existingIndex] : null;
@@ -1793,7 +1795,7 @@ export function buildAiMarks({
       const geometry = visual.geometry;
       const placed = { x: geometry.cx, y: geometry.cy };
       const titleBand = planType !== "power" && (placed.x > 64 || placed.y < 12);
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       const duplicate = seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.34);
       if (duplicate) continue;
@@ -1838,7 +1840,7 @@ export function buildAiMarks({
         y: Number(paintOutline?.cy ?? geometry.cy),
       };
       if (isVisualOnlySpecialtyHit(visual, page, placed)) continue;
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens)) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens)) continue;
       if (placed.y < 12) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       if (seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.28)) continue;
@@ -1871,7 +1873,7 @@ export function buildAiMarks({
       if (isVisualOnlyEquipmentHit(visual, page, placed)) continue;
       if (isVisualOnlySpecialtyHit(visual, page, placed)) continue;
       const titleBand = placed.y < 12;
-      if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
+      if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || isPlotStampToken(placed, page.tokens) || titleBand) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       const existing = counts.find((mark) => mark.sheet === page.page && distance(mark, placed) < 0.4);
       if (existing) {
@@ -1937,7 +1939,7 @@ export function buildAiMarks({
       for (const path of page.paths || []) {
         if (!looksLikeRecessedCanBody(path)) continue;
         const placed = { x: path.cx, y: path.cy };
-        if (!placementAllowed(placed, { sitePlan }) || !isPlanInterior(placed) || placed.x > 64 || placed.y < 12) continue;
+        if (!placementAllowed(placed, { sitePlan, adaptive: true, tokens: page.tokens }) || !isPlanInterior(placed, { adaptive: true }) || placed.y < 12) continue;
         if (isPlotStampToken(placed, page.tokens)) continue;
         if (seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.55)) continue;
         // Skip type-tag glyphs sitting beside an already-accepted fixture body.
@@ -2037,6 +2039,34 @@ export function buildAiMarks({
     marks: validatedCounts,
     shouldScanPage: (page) => scannedPageNumbers.has(page.page),
   });
+  const sheetDiagnostics = (pages || []).map((page) => {
+    const scanned = scannedPageNumbers.has(page.page);
+    const pageMarks = validatedCounts.filter((mark) => Number(mark.sheet) === Number(page.page));
+    const acceptedDevices = pageMarks.filter((mark) => !mark.anchor && !isReviewOnlyMark(mark)).length;
+    const reviewCandidates = pageMarks.filter(isReviewOnlyMark).length;
+    const rasterCandidates = rasterCandidatesFromPage(page).length;
+    const legendTargets = searchManifest.sheets.find((sheet) => Number(sheet.page) === Number(page.page))?.symbols?.length || 0;
+    const status = !scanned ? "not-scanned"
+      : !(page.paths || []).length && !rasterCandidates ? "no-symbol-geometry"
+        : !acceptedDevices && !reviewCandidates && !legendTargets ? "no-legend-targets"
+          : !acceptedDevices && !reviewCandidates ? "no-matches"
+            : reviewCandidates ? "review-required"
+              : !legendTargets ? "detected-no-legend" : "detected";
+    return {
+      page: page.page,
+      sheetId: page.sheetId || findSheetId(page.tokens || []),
+      title: page.title || "",
+      kind: page.kind || "drawing",
+      scanned,
+      textTokens: (page.tokens || []).length,
+      vectorPaths: (page.paths || []).length,
+      rasterCandidates,
+      legendTargets,
+      acceptedDevices,
+      reviewCandidates,
+      status,
+    };
+  });
   return {
     marks: coloredMarks,
     summary: persistedCount
@@ -2049,6 +2079,7 @@ export function buildAiMarks({
     skippedSheets,
     reconciliation,
     searchManifest,
+    sheetDiagnostics,
     reconciliationNote: describeReconciliation(reconciliation),
   };
 }

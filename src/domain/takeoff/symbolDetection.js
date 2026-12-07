@@ -69,11 +69,34 @@ export function isPlotStampToken(token, tokens = []) {
 /**
  * @param {any} token
  */
-export function isPlanInterior(token) {
+export function isPlanInterior(token, options = {}) {
   const x = Number(token?.x);
   const y = Number(token?.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  if (options.adaptive === true) return x >= 1 && x <= 99 && y >= 1 && y <= 99;
   return x >= 7 && x <= 76 && y >= 10 && y <= 88;
+}
+
+/**
+ * Reject tokens/marks physically located in an identified title-block field,
+ * rather than excluding an arbitrary fixed percentage of every drawing.
+ * @param {any} point
+ * @param {any[]} tokens
+ */
+export function isTitleBlockRegion(point, tokens = []) {
+  const x = Number(point?.x);
+  const y = Number(point?.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const field = /^(?:sheet(?:\s*(?:no|number|title))?|drawn\s*by|checked\s*by|designed\s*by|approved\s*by|date|scale|project\s*(?:no|number)|job\s*(?:no|number)|revision|rev\.?|issued\s*for|dwg\.?\s*no\.?|drawing\s*(?:no|number))\s*:?$/i;
+  return (tokens || []).some((token) => {
+    const text = String(token?.text || "").trim();
+    if (!field.test(text)) return false;
+    const tx = Number(token?.x);
+    const ty = Number(token?.y);
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return false;
+    if (tx < 68 && ty < 78) return false;
+    return Math.hypot(x - tx, y - ty) <= 3.2;
+  });
 }
 
 /**
@@ -329,11 +352,12 @@ export function isCircuitCalloutToken(token, tokens = []) {
 /**
  * @param {any} token
  */
-export function isSheetGridTick(token) {
+export function isSheetGridTick(token, options = {}) {
   const text = normalizeTypeMark(token?.text);
   if (!/^(?:[A-Z]|\d{1,2})$/i.test(text)) return false;
   const x = Number(token?.x) || 0;
   const y = Number(token?.y) || 0;
+  if (options.adaptive === true) return x <= 1.5 || y <= 1.5 || x >= 98.5 || y >= 98.5 || (x >= 64.2 && x <= 68.2 && y <= 56);
   return x <= 6.6 || y <= 9.2 || (x >= 64.2 && x <= 68.2 && y <= 56);
 }
 
@@ -484,12 +508,13 @@ export function shouldAcceptPlanToken(token, tokens = [], options = {}) {
   if (!marked.text) return false;
   if (isReferenceCallout(marked.text) || isReferenceCallout(token.text)) return false;
   if (hasReferenceNeighbor(token, tokens) || hasReferenceNeighbor(marked, tokens)) return false;
-  if (isTitleBlockLetter(token) || isTitleBlockLetter(marked)) return false;
+  if (!options.adaptive && (isTitleBlockLetter(token) || isTitleBlockLetter(marked))) return false;
   if (isPlotStampToken(token, tokens) || isPlotStampToken(marked, tokens)) return false;
   if (isLegendClusterToken(token, tokens) || isLegendClusterToken(marked, tokens)) return false;
   if (isFixtureLegendStripToken(token, tokens) || isFixtureLegendStripToken(marked, tokens)) return false;
   if (isScheduleNoteContext(token, tokens) || isScheduleNoteContext(marked, tokens)) return false;
-  if (!options.sitePlan && (isNotesOrTitleBand(token) || isNotesOrTitleBand(marked))) return false;
+  if (isTitleBlockRegion(token, tokens)) return false;
+  if (!options.adaptive && !options.sitePlan && (isNotesOrTitleBand(token) || isNotesOrTitleBand(marked))) return false;
   if (isCircuitCalloutToken(token, tokens)) {
     const lightingType = options.planType === "lighting" && isLightingFixtureCode(marked.text);
     if (!(lightingType && hasNearbyFixtureBody(token, options.paths))) return false;
@@ -508,7 +533,7 @@ export function shouldAcceptPlanToken(token, tokens = [], options = {}) {
   ) {
     return false;
   }
-  if (isSheetGridTick(token)) return false;
+  if (isSheetGridTick(token, { adaptive: options.adaptive === true })) return false;
   if (isNotesClusterToken(token, tokens)) return false;
   // Room/corridor labels can share a horizontal band with real type digits
   // (E210 type 3 @ 69.549 is ~10 units from "CORRIDOR"). Keep the zone-note
@@ -524,7 +549,7 @@ export function shouldAcceptPlanToken(token, tokens = [], options = {}) {
     const dy = Math.abs((Number(other.y) || 0) - (Number(token?.y) || 0));
     return dx < 4 && dy < 2.2 && /^(?:E\/M|1E|2E|3E|EMERGENCY)$/i.test(normalizeTypeMark(other.text));
   })) return false;
-  if (isBareTypeCode(marked.text) && !isPlanInterior(token)) return false;
+  if (isBareTypeCode(marked.text) && !isPlanInterior(token, { adaptive: options.adaptive === true })) return false;
   return true;
 }
 

@@ -1,5 +1,6 @@
 import {
   classifySheetDiscipline,
+  isSheetChrome,
   electricalSheetLooksLikePlan,
   pageMatchesTrade,
   parseSheetId,
@@ -13,6 +14,9 @@ function assert(cond, message) {
   }
 }
 
+assert(isSheetChrome({x:90,y:65}),"legacy chrome filter still recognizes old title-block zone");
+assert(!isSheetChrome({x:90,y:65},{adaptive:true}),"adaptive chrome filter does not discard all right-side plan geometry");
+assert(isSheetChrome({x:99.8,y:50},{adaptive:true}),"adaptive chrome filter still rejects outer page border");
 assert(parseSheetId("P1.01") === "P1.01", "P1.01 sheet id");
 assert(parseSheetId("C0.04") === "C0.04", "C0.04 sheet id");
 assert(parseSheetId("E-2.01") === "E2.01", "E-2.01 sheet id");

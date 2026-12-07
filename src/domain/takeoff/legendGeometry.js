@@ -1,7 +1,7 @@
 
 import { pagePlanType } from "./drawing-docs.js";
 import { containsPoint, isJunkGeometry, tagAdjacentToSymbolBody } from "./vectorSymbols.js";
-import { isPlanInterior, isPlotStampToken, normalizeTypeMark } from "./symbolDetection.js";
+import { isPlanInterior, isPlotStampToken, isTitleBlockRegion, normalizeTypeMark } from "./symbolDetection.js";
 
 const CATEGORY_ALLOW = new Set(["Lighting","Receptacles","Switches","Equipment","Panels / MCC","Fire Alarm","Low Voltage","HVAC"]);
 
@@ -651,7 +651,7 @@ export function isPlanReceptacleGlyph(candidate, paths = [], tokens = []) {
   if (isHatchTickCluster(candidate, paths) || looksLikeHexNoteGlyph(candidate)) return false;
   if (nearHexNoteGlyph(candidate, paths, 1.0)) return false;
   const placed = { x: Number(candidate.cx) || 0, y: Number(candidate.cy) || 0 };
-  if (!isPlanInterior(placed) || isPlotStampToken(placed, tokens)) return false;
+  if (!isPlanInterior(placed, { adaptive: true }) || isTitleBlockRegion(placed, tokens) || isPlotStampToken(placed, tokens)) return false;
   if (placed.y > 74 || placed.y < 12) return false;
   if ((tokens || []).some((token) => {
     const text = normalizeTypeMark(token.text).toUpperCase();

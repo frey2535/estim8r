@@ -75,7 +75,7 @@ export function isAutoBidEligibleMark(mark) {
 export function bidDeviceMarks(marks = []) {
   return (marks || []).filter((mark) => (
     (mark?.type === "count" || mark?.type === "drop")
-    && isAutoBidEligibleMark(mark)
+    && !isReviewOnlyMark(mark)
   ));
 }
 

@@ -44,6 +44,10 @@ jobs:
         run: node src/domain/takeoff/pottsvilleAccuracy.test.js
       - name: Takeoff pinch viewport math
         run: node src/lib/sheetViewport.test.js
+      - name: AI detection record and count eligibility
+        run: node src/domain/takeoff/detectionRecord.test.js
+      - name: Symbol interior fill and perimeter
+        run: node src/domain/takeoff/trueSymbolFill.test.js
       - name: Plan vs schedule reconciliation
         run: node src/domain/takeoff/countReconciliation.test.js
       - name: Estimate totals and markup

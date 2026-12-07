@@ -8,7 +8,7 @@ import { circlePaintOutlineFromBody, pointHitsOutline, scaleOutline } from "./ve
 export const DEVICE_FILL_OPACITY = 0.62;
 // Fill almost to the printed perimeter so the tint reads as the symbol body
 // (PlanSwift-style), while leaving a thin clear ring of black ink outside.
-export const DEVICE_INTERIOR_INSET = 0.94;
+export const DEVICE_INTERIOR_INSET = 0.97;
 export const MIN_VISIBLE_FILL = 0.28;
 export const MAX_POINT_FILL = 0.55;
 export const MAX_FIXTURE_FILL = 1.65;

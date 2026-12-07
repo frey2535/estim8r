@@ -45,19 +45,28 @@ export function boundsFromGeometry(geometry) {
  */
 export function isReviewOnlyMark(mark) {
   if (!mark) return false;
-  if (mark.layer === "review" || mark.reviewStatus === "rejected" || mark.requiresReview === true) return true;
+  if (mark.layer === "review" || mark.reviewStatus === "rejected") return true;
   if (mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return true;
-  // An AI detection without a measured, paintable perimeter is a review
-  // candidate, not a bid quantity. This keeps counts and visible fills aligned.
-  if (mark.source === "ai") {
+  return false;
+}
+
+/**
+ * Automatic bid eligibility is stricter than detection/review pipeline eligibility.
+ * Keep this gate at the quantity boundary so it cannot suppress candidate generation,
+ * matching, or benchmark detection upstream.
+ * @param {any} mark
+ */
+export function isAutoBidEligibleMark(mark) {
+  if (isReviewOnlyMark(mark) || mark?.requiresReview === true) return false;
+  if (mark?.source === "ai") {
     const outline = mark.outline;
     const source = String(mark.outlineSource || outline?.source || "").toLowerCase();
-    if (!outline || source === "text") return true;
-    if (outline.kind === "path" && (outline.points || []).length < 3) return true;
-    if (outline.kind === "composite" && !(outline.parts || []).length) return true;
-    if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return true;
+    if (!outline || source === "text") return false;
+    if (outline.kind === "path" && (outline.points || []).length < 3) return false;
+    if (outline.kind === "composite" && !(outline.parts || []).length) return false;
+    if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return false;
   }
-  return false;
+  return true;
 }
 
 /**
@@ -66,7 +75,7 @@ export function isReviewOnlyMark(mark) {
 export function bidDeviceMarks(marks = []) {
   return (marks || []).filter((mark) => (
     (mark?.type === "count" || mark?.type === "drop")
-    && !isReviewOnlyMark(mark)
+    && isAutoBidEligibleMark(mark)
   ));
 }
 

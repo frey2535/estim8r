@@ -72,9 +72,9 @@ export default function TakeoffInspector({
       {printed && !selected && (
         <div className="mb-3 space-y-2 rounded-lg border border-border p-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">On the print</div>
-          <p className="text-xs leading-4 text-muted-foreground">This is the printed {printed.objectKind === "room" ? "room" : printed.objectKind === "circuit" ? "line" : "symbol"} under the pointer. The highlight is that ink. Nothing was added to the drawing.</p>
+          <p className="text-xs leading-4 text-muted-foreground">This is the printed {printed.objectKind === "room" ? "room" : printed.objectKind === "circuit" ? "circuit path" : "symbol"} under the pointer. The highlight is that ink. Nothing was added to the drawing.</p>
           <Field label="What it is">
-            <input className={fieldInput} readOnly value={printed.objectKind === "room" ? "Printed room" : printed.objectKind === "circuit" ? "Printed line" : "Printed symbol"} />
+            <input className={fieldInput} readOnly value={printed.objectKind === "room" ? "Printed room" : printed.objectKind === "circuit" ? "Printed circuit path" : "Printed symbol"} />
           </Field>
           <Field label="Sheet">
             <input className={fieldInput} readOnly value={printed.sheet || 1} />

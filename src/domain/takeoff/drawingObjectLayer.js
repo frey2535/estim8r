@@ -4,6 +4,7 @@ import { isJunkGeometry, pointHitsOutline } from "./vectorSymbols.js";
 
 const MAX_CIRCUITS = 800;
 const MAX_ROOMS = 120;
+const CIRCUIT_TAG_RE = /^(LN|LP|PP|RP|H|L|EM)[0-9]{1,2}(-[ ]*[0-9]{1,3}(,[ ]*[0-9]{1,3})*)?$/i;
 const KIND_RANK = {
   "recognized-device": 0,
   "unclassified-vector": 1,
@@ -38,8 +39,58 @@ export function classifySheetPath(path) {
   const aspect = long / Math.max(short, 0.001);
   if (long <= 2.4 && short >= 0.1 && aspect <= 4.5 && area <= 6) return "symbol";
   if (long >= 4 && short >= 3 && aspect <= 3.2 && area >= 18 && area <= 4200 && long < 78 && short < 70) return "room";
-  if (long >= 1.6 && short <= 0.55 && aspect >= 5 && long < 90) return "circuit";
+  // Long/thin geometry is only a candidate; electrical context is required.
+  if (long >= 1.6 && short <= 0.55 && aspect >= 5 && long < 90) return "line-candidate";
   return null;
+}
+
+function pathVertices(path) {
+  const points = path?.points?.length >= 2 ? path.points : path?.outline?.points;
+  return Array.isArray(points)
+    ? points.map((point) => ({ x: Number(point.x), y: Number(point.y) })).filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
+    : [];
+}
+
+function distanceToPath(point, points) {
+  if (!point || points.length < 2) return Infinity;
+  let best = Infinity;
+  for (let index = 1; index < points.length; index += 1) {
+    const a = points[index - 1];
+    const b = points[index];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length2 = dx * dx + dy * dy;
+    const t = length2 ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length2)) : 0;
+    best = Math.min(best, Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
+function isCircuitTagToken(token) {
+  return CIRCUIT_TAG_RE.test(String(token?.text || "").trim().replaceAll(" ", ""));
+}
+
+/**
+ * Distinguish actual electrical branch wiring from arbitrary long/thin CAD
+ * strokes. A circuit path must be a real multi-vertex vector path and have
+ * electrical context: a printed circuit tag on/near the path, or a path that
+ * physically joins at least two already-recognized electrical devices.
+ */
+export function isElectricalCircuitPath(path, tokens = [], devices = []) {
+  const points = pathVertices(path);
+  if (points.length < 3 || path?.closed === true || path?.outline?.closed === true) return false;
+  const { long, short } = span(path);
+  if (long < 1.6 || long > 90 || short > 0.55 || long / Math.max(short, 0.001) < 5) return false;
+  const tagEvidence = (tokens || []).some((token) => {
+    if (!isCircuitTagToken(token)) return false;
+    return distanceToPath({ x: Number(token.x), y: Number(token.y) }, points) <= 1.35;
+  });
+  if (tagEvidence) return true;
+  const endpoint = [points[0], points[points.length - 1]];
+  const connectedEndpoints = endpoint.filter((point) => (devices || []).some((device) => (
+    Math.hypot((Number(device.x) || 0) - point.x, (Number(device.y) || 0) - point.y) <= 0.85
+  ))).length;
+  return connectedEndpoints >= 2;
 }
 
 function outlineFor(path) {
@@ -134,7 +185,10 @@ export function buildDrawingObjectLayer({ pages = [], detectedMarks = [], trade 
     const pagePaths = [...(page.paths || []), ...(page.sheetGeometry || [])];
     for (let index = 0; index < pagePaths.length; index += 1) {
       const path = pagePaths[index];
-      const kind = classifySheetPath(path);
+      const shapeKind = classifySheetPath(path);
+      const kind = shapeKind === "line-candidate" && isElectricalCircuitPath(path, page.tokens || [], known)
+        ? "circuit"
+        : shapeKind;
       const { long, area, cx, cy } = span(path);
       if (kind === "circuit") {
         const key = `${Math.round(cx)}:${Math.round(cy)}:${Math.round(long)}`;
@@ -152,7 +206,7 @@ export function buildDrawingObjectLayer({ pages = [], detectedMarks = [], trade 
           type: "route",
           tool: "circuit",
           category: "Raceway",
-          symbolLabel: "Line",
+          symbolLabel: "Electrical circuit path",
           abbr: "",
           x: cx,
           y: cy,

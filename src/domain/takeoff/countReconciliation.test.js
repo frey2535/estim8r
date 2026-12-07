@@ -156,6 +156,40 @@ assert(pottsvilleReview.rows.find((row) => row.type === "1")?.scheduleQty === 11
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.planCount === 0, "missing lighting type stays 0 on the plan");
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.status === "short", "real missing fixture type can still show short");
 
+const weakTitleCadPlan = {
+  page: 60,
+  kind: "other",
+  sheetId: "E110",
+  title: "",
+  paths: Array.from({length: 20}, (_, index) => ({ id: index })),
+  tokens: [],
+};
+const weakTitleResult = reconcilePlanToSchedule({
+  marks: [
+    {type:"count",sheet:60,typeCode:"R",abbr:"R",trade:"electrical"},
+    {type:"count",sheet:60,typeCode:"GFI",abbr:"GFI",trade:"electrical"},
+  ],
+  pages: [weakTitleCadPlan],
+  pageKinds: {60:"other"},
+  trade: "electrical",
+});
+assert(weakTitleResult.persistedCount === 2, "plan reconciliation retains AI marks from geometry-qualified E110 CAD sheets with weak titles");
+assert(weakTitleResult.rows.find((row) => row.type === "R")?.planCount === 1, "weak-title CAD plan receptacles are counted");
+const scheduleWithElectricalId = {
+  page: 61,
+  kind: "lighting-schedule",
+  sheetId: "E001",
+  paths: Array.from({length: 30}, (_, index) => ({id:index})),
+  tokens: [],
+};
+const scheduleExcluded = reconcilePlanToSchedule({
+  marks: [{type:"count",sheet:61,typeCode:"1",abbr:"1",trade:"electrical"}],
+  pages: [scheduleWithElectricalId],
+  pageKinds: {61:"lighting-schedule"},
+  trade: "electrical",
+});
+assert(scheduleExcluded.persistedCount === 0, "electrical sheet IDs do not make schedule pages countable plan sheets");
+
 const abbrevReview = reconcilePlanToSchedule({
   marks: [
     { type: "count", sheet: 50, x: 82, y: 40, typeCode: "AC", abbr: "AC", category: "Low Voltage" },

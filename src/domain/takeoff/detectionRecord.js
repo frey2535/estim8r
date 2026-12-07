@@ -57,7 +57,7 @@ export function isReviewOnlyMark(mark) {
  * @param {any} mark
  */
 export function isAutoBidEligibleMark(mark) {
-  if (isReviewOnlyMark(mark) || mark?.requiresReview === true) return false;
+  if (isReviewOnlyMark(mark) || (mark?.requiresReview === true && mark?.reviewStatus !== "accepted")) return false;
   if (mark?.source === "ai") {
     const outline = mark.outline;
     const source = String(mark.outlineSource || outline?.source || "").toLowerCase();

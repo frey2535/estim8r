@@ -50,6 +50,12 @@ const marks = [
 const pageKinds = { 2: "drawing", 8: "legend" };
 const result = reconcilePlanToSchedule({ marks, pages, pageKinds, trade: "electrical" });
 assert(result.persistedCount === 2, `persisted count is the plan, got ${result.persistedCount}`);
+const reviewPending = { type: "count", sheet: 2, typeCode: "R", abbr: "R", requiresReview: true, reviewStatus: "pending" };
+const reviewAccepted = { ...reviewPending, reviewStatus: "accepted" };
+const reviewGate = reconcilePlanToSchedule({ marks: [...marks.slice(0, 2), reviewPending, reviewAccepted], pages: [pages[0]], pageKinds: { 2: "drawing" } });
+assert(reviewGate.persistedCount === 3, "pending review candidates are excluded while user-accepted detections count");
+assert(persistedPlanDeviceCount([reviewPending, reviewAccepted], { 2: "drawing" }) === 1, "persisted quantity includes accepted review marks but excludes pending marks");
+assert(reviewGate.rows.find((row) => row.type === "R")?.planCount === 2, "unaccepted AI candidates do not inflate the device type count");
 assert(persistedPlanDeviceCount(marks, pageKinds) === 2, "legend-row marks are not persisted");
 assert(result.rows.find((row) => row.type === "R")?.planCount === 1, "R plan count is 1");
 assert(result.rows.find((row) => row.type === "R")?.scheduleQty === 24, "R schedule qty stays 24 for review");
@@ -151,7 +157,7 @@ const pottsvilleReview = reconcilePlanToSchedule({
 const junkTypes = pottsvilleReview.rows.filter((row) => /ALL|NO|QUANTITIES|W4-2|FX-10|^DS$|10,434|SF/i.test(row.type));
 assert(junkTypes.length === 0, `junk schedule types stay out of the table, got ${junkTypes.map((row) => row.type).join(",")}`);
 assert(!pottsvilleReview.rows.some((row) => row.status === "short" && /ALL|SF|W4|FX|DS|NO|QUANTIT/i.test(row.type)), "junk rows are not flagged short");
-assert(pottsvilleReview.rows.find((row) => row.type === "R")?.planCount === 3, `sheet 50 receptacles are the plan count, got ${pottsvilleReview.rows.find((row) => row.type === "R")?.planCount}`);
+assert(pottsvilleReview.rows.find((row) => row.type === "R")?.planCount === 2, `only the two electrical-sheet receptacles count; the architectural A111 sheet is excluded, got ${pottsvilleReview.rows.find((row) => row.type === "R")?.planCount}`);
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.scheduleQty === 11, "printed type 1 qty remains a check");
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.planCount === 0, "missing lighting type stays 0 on the plan");
 assert(pottsvilleReview.rows.find((row) => row.type === "1")?.status === "short", "real missing fixture type can still show short");

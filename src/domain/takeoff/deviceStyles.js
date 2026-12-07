@@ -101,7 +101,7 @@ export function planOverlayMarks(marks, options = {}) {
   const source = marks || [];
   const list = options.interactive
     ? source.filter((mark) => mark?.reviewStatus !== "rejected")
-    : source.filter((mark) => !isReviewOnlyMark(mark) && mark?.requiresReview !== true);
+    : source.filter((mark) => !isReviewOnlyMark(mark) && (mark?.requiresReview !== true || mark?.reviewStatus === "accepted"));
   if (options.devicesOnly) return list.filter((mark) => !isCircuitMark(mark));
   if (options.circuitsOnly) return list.filter((mark) => isCircuitMark(mark) || mark?.type === "note");
   if (options.interactive) return list;

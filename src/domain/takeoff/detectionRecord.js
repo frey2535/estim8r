@@ -46,6 +46,8 @@ export function boundsFromGeometry(geometry) {
 export function isReviewOnlyMark(mark) {
   if (!mark) return false;
   if (mark.layer === "review" || mark.reviewStatus === "rejected") return true;
+  // A candidate explicitly requiring review is not a bid quantity until a user accepts it.
+  if (mark.requiresReview === true && mark.reviewStatus !== "accepted") return true;
   if (mark.symbol === "unknown" || String(mark.typeCode || "").toUpperCase() === "UNKNOWN") return true;
   return false;
 }
@@ -136,6 +138,8 @@ export function attachDetectionRecord(mark, fields = {}) {
     evidenceSources: evidence.sources,
     detectionSources: uniqueSources,
     requiresReview,
+    // Keep unresolved detections out of persisted plan counts and normal bid overlays.
+    layer: requiresReview && mark.reviewStatus !== "accepted" ? "review" : mark.layer,
     reviewReason: fields.reviewReason || mark.reviewReason || (textOnly ? "text-only-body" : requiresReview ? "needs-review" : ""),
   };
 }

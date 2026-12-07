@@ -14,6 +14,7 @@ import { buildrApiUrl, fetchBuildrAccountStatus, saveBuildrProjectDocuments } fr
 import { readLinkedBuildrCompanyId } from "@/lib/buildrCompany";
 import { readEstimate, writeEstimate, writeLiveEstimateDraft } from "@/domain/estimate/estimateStore";
 import {
+  PROJECT_FOLDER_INDEX_KEY,
   buildMarkupPages,
   makeEstimateId,
   buildrSyncFromResult,
@@ -97,7 +98,7 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
     if (!verified || verified.id !== saved.id || JSON.stringify(verified) !== JSON.stringify(saved)) {
       throw new Error("Estimate storage verification failed. Keep this estimate open and retry.");
     }
-    upsertProjectFolder({
+    const folder = upsertProjectFolder({
       projectName: name,
       projectAddress,
       fileName: storageName,
@@ -106,6 +107,10 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
       buildrProjectId: extra.buildrProjectId || null,
       drawingName: extra.drawingName || (hasDrawing ? fileName : ""),
     });
+    const folders = JSON.parse(localStorage.getItem(PROJECT_FOLDER_INDEX_KEY) || "[]");
+    if (!folders.some((entry) => entry.id === folder.id && entry.fileName === storageName)) {
+      throw new Error("Estimate folder verification failed.");
+    }
     return storageName;
   }
 
@@ -181,18 +186,17 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
     setStatus("Saving estimate…");
     writeLiveEstimateDraft(estimate);
     try {
+      if (forceLocal) {
+        await saveLocal({ savedTo: "estim8r" }, name);
+        lastRun.current = fingerprint;
+        setOk("Saved on this device in the Estimates folder. Company sync is separate.");
+        return;
+      }
       const companyId = readLinkedBuildrCompanyId(user);
       const storageName = estimateFileNameForSave({ fileName, projectName: name });
       const current = storedEstimate(estimate, storageName, fileSize);
       const existingProjectId = current.buildrSync?.projectId || estimate?.buildrSync?.projectId || null;
       const expectBuildr = Boolean(companyId || existingProjectId);
-
-      if (forceLocal) {
-        await saveLocal({ savedTo: "estim8r" }, name);
-        lastRun.current = fingerprint;
-        setOk("Saved in the Estimates folder under this project name.");
-        return;
-      }
 
       if (!buildrApiUrl()) {
         await saveLocal({ savedTo: "estim8r" }, name);

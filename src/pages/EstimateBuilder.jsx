@@ -682,6 +682,7 @@ export default function EstimateBuilder() {
             {visibleTotals.rentalEquipmentMarkup ? <Sum label="Rental equipment markup" value={totals.rentalEquipmentMarkup || 0} /> : null}
             {visibleTotals.materialMarkup ? <Sum label="Material markup" value={totals.materialMarkup || 0} /> : null}
             {visibleTotals.labor ? <Sum label="Labor Total" value={totals.labor} /> : null}
+            {visibleTotals.manHours ? <Sum label="Total Man-hours" value={`${Number(totals.hours || 0).toFixed(2)} hrs`} /> : null}
             {visibleTotals.overhead ? <Sum label="Overhead" value={oh} /> : null}
             {visibleTotals.profit ? <Sum label="Profit" value={prof} /> : null}
             {visibleTotals.total ? (

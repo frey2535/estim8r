@@ -185,7 +185,10 @@ export function buildDrawingObjectLayer({ pages = [], detectedMarks = [], trade 
     const pagePaths = [...(page.paths || []), ...(page.sheetGeometry || [])];
     for (let index = 0; index < pagePaths.length; index += 1) {
       const path = pagePaths[index];
-      const kind = classifySheetPath(path) === "circuit" && isElectricalCircuitPath(path, page.tokens || [], known)\n        ? "circuit"\n        : classifySheetPath(path);
+      const shapeKind = classifySheetPath(path);
+      const kind = shapeKind === "line-candidate" && isElectricalCircuitPath(path, page.tokens || [], known)
+        ? "circuit"
+        : shapeKind;
       const { long, area, cx, cy } = span(path);
       if (kind === "circuit") {
         const key = `${Math.round(cx)}:${Math.round(cy)}:${Math.round(long)}`;

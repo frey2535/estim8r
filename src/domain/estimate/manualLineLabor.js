@@ -3,7 +3,33 @@ import { defaultProductivityFactors } from "../labor/productivity.js";
 import { EXPERIMENTAL_LABOR_SOURCE } from "../labor/sources.js";
 import { laborItemMatchesLine, laborItemsForLine } from "./lineLaborCatalog.js";
 
-export const UNMATCHED_LABOR_NOTE = "No labor-library match. Enter man-hours.";
+
+/**
+ * Match a manually typed breaker size to the next larger listed breaker of
+ * the same pole count and labor activity. Never substitutes across pole counts.
+ */
+export function nearestLargerBreakerLaborItem(description, items = []) {
+  const text = String(description || "");
+  const polesMatch = text.match(/\\b([123])\\s*[- ]?pole\\b/i);
+  const ampsMatch = text.match(/\\b(\\d+(?:\\.\\d+)?)\\s*A(?:mp)?\\b/i);
+  if (!polesMatch || !ampsMatch || !/breaker/i.test(text)) return null;
+  const poles = Number(polesMatch[1]);
+  const amps = Number(ampsMatch[1]);
+  const candidates = (items || []).filter((item) => (
+    item?.active !== false
+    && item?.category === "Distribution"
+    && item?.subcategory === "Breakers"
+    && String(item?.item_name || "").toLowerCase() === `install breaker ${poles}-pole`
+    && /circuit breaker/i.test(String(item?.material_type || ""))
+    && Number.parseFloat(String(item?.size || "").replace(/[^0-9.]/g, "")) >= amps
+    && (item?.labor_units || []).some((unit) => unit.normal_mh != null)
+  ));
+  return candidates.sort((a, b) => (
+    Number.parseFloat(String(a.size).replace(/[^0-9.]/g, ""))
+    - Number.parseFloat(String(b.size).replace(/[^0-9.]/g, ""))
+  ))[0] || null;
+}
+\nexport const UNMATCHED_LABOR_NOTE = "No labor-library match. Enter man-hours.";
 export const CONDUIT_STICK_FEET = 10;
 export const FEET_UNITS = new Set(["LF", "100 LF", "1000 LF"]);
 

@@ -61,6 +61,8 @@ jobs:
         run: node src/domain/estimate/estimatePdf.test.js
       - name: Estimate save and reopen
         run: node src/domain/estimate/estimateStore.test.js
+      - name: Supplier quote delivery contract
+        run: node src/domain/estimate/supplierQuoteDelivery.test.js
       - name: Lint
         run: npm run lint
       - name: Typecheck diagnostics

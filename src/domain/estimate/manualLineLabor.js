@@ -10,8 +10,8 @@ import { laborItemMatchesLine, laborItemsForLine } from "./lineLaborCatalog.js";
  */
 export function nearestLargerBreakerLaborItem(description, items = []) {
   const text = String(description || "");
-  const polesMatch = text.match(/\\b([123])\\s*[- ]?pole\\b/i);
-  const ampsMatch = text.match(/\\b(\\d+(?:\\.\\d+)?)\\s*A(?:mp)?\\b/i);
+  const polesMatch = text.match(/\b([123])\s*[- ]?pole\b/i);
+  const ampsMatch = text.match(/\b(\d+(?:\.\d+)?)\s*A(?:mp)?\b/i);
   if (!polesMatch || !ampsMatch || !/breaker/i.test(text)) return null;
   const poles = Number(polesMatch[1]);
   const amps = Number(ampsMatch[1]);

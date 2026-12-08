@@ -125,7 +125,22 @@ export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }
         </div>
       </div>
       {dragging && <div className="rounded-lg border-2 border-dashed border-primary bg-primary/5 px-4 py-6 text-center text-sm font-semibold text-primary" role="status">Drop files to attach them to this estimate</div>}
-      {!dragging && <p className="text-xs text-muted-foreground">Drag and drop photos or files anywhere in this section, or use Upload / Take photo.</p>}
+      <button
+        type="button"
+        disabled={!estimateId || busy}
+        onClick={() => galleryRef.current?.click()}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${dragging ? "border-primary bg-primary/10 text-primary" : "border-primary/40 bg-muted/30 hover:border-primary hover:bg-primary/5"}`}
+        aria-label="Drop photos and attachments here or browse files"
+      >
+        <ImagePlus size={28} className="text-primary" />
+        <span className="text-sm font-semibold">Drag & drop photos or attachments here</span>
+        <span className="text-xs text-muted-foreground">or tap to browse files · Multiple files supported</span>
+        <span className="text-xs text-muted-foreground">PDF, images and other estimate attachments</span>
+      </button>
       {busy && <p role="status">Saving attachments...</p>}
       {quoteResult && <div className="rounded border p-3 text-sm"><strong>Supplier quote import results — {quoteResult.fileName}</strong><p>{quoteResult.rows.length} quoted rows extracted; {quoteResult.applied} estimate lines updated.</p>{quoteResult.rows.map((row,i)=><div key={row.id || i} className="grid grid-cols-4 gap-2 border-t py-1"><span>{row.model}</span><span>{row.description}</span><span>{row.unit}</span><strong>{row.unitCost == null ? "Needs review" : row.unitCost}</strong></div>)}{quoteResult.unmatched.length>0 && <p>Unmatched estimate items: {quoteResult.unmatched.join(", ")}</p>}</div>}
       {error && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600"><span>{error}</span><button type="button" disabled={busy} onClick={retrySync} className="rounded border px-3 py-1 text-foreground">Retry cloud sync</button></div>}

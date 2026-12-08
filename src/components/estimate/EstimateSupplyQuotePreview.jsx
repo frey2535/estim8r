@@ -19,6 +19,30 @@ import { downloadBlob } from "@/domain/estimate/projectDocuments";
 import { requireSupabase } from "@/api/supabaseClient";
 import { getPdfDocument } from "@/lib/pdf-document";
 
+async function describeFunctionError(error) {
+  const context = error?.context;
+  if (context && typeof context.clone === "function") {
+    try {
+      const response = context.clone();
+      const payload = await response.json().catch(async () => ({ error: await response.text().catch(() => "") }));
+      const detail = payload?.error || payload?.message;
+      if (detail) return `Supplier email service returned HTTP ${response.status}: ${detail}`;
+      return `Supplier email service returned HTTP ${response.status}.`;
+    } catch { /* fall through to SDK diagnostic */ }
+  }
+  const name = String(error?.name || "");
+  if (name === "FunctionsFetchError") {
+    return "Could not reach the send-supplier-quote Edge Function. It may not be deployed to the configured Supabase project, or its URL/CORS configuration is incorrect.";
+  }
+  if (name === "FunctionsRelayError") {
+    return "Supabase could not route the supplier email request. Verify that send-supplier-quote is deployed to this app's Supabase project.";
+  }
+  if (name === "FunctionsHttpError") {
+    return "The send-supplier-quote Edge Function returned an HTTP error. Check its Supabase logs and required Resend secrets.";
+  }
+  return error?.message || "Unable to submit the supplier quote request.";
+}
+
 if (!GlobalWorkerOptions.workerSrc) {
   GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 }
@@ -126,10 +150,11 @@ export default function EstimateSupplyQuotePreview({ quote }) {
       const fingerprint = JSON.stringify([recipient, subject, message, fileName, pdf]);
       if (sendAttempt.current?.fingerprint !== fingerprint) sendAttempt.current = { fingerprint, id: crypto.randomUUID() };
       const {data, error} = await requireSupabase().functions.invoke("send-supplier-quote", {body:{to:recipient.trim(),subject,message,filename:fileName,pdf,requestId:sendAttempt.current.id}});
-      if (error || !data?.id) throw new Error(data?.error || error?.message || "Email not accepted");
+      if (error) throw new Error(await describeFunctionError(error));
+      if (!data?.id) throw new Error(data?.error || "Supplier email service returned no submission reference.");
       await loadEmailRecords();
       setSendStatus("Submitted to Resend. Delivery is not yet confirmed. Reference: " + data.id);
-    } catch (error) { setSendStatus("Send failed: " + error.message); }
+    } catch (error) { setSendStatus("Send failed: " + (error?.message || "Unknown error") + " Your request has not been confirmed; retrying will reuse the same request ID."); }
     finally { sendLock.current = false; setSending(false); }
   }
 

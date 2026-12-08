@@ -29,7 +29,7 @@ export function nearestLargerBreakerLaborItem(description, items = []) {
     - Number.parseFloat(String(b.size).replace(/[^0-9.]/g, ""))
   ))[0] || null;
 }
-\nexport const UNMATCHED_LABOR_NOTE = "No labor-library match. Enter man-hours.";
+export const UNMATCHED_LABOR_NOTE = "No labor-library match. Enter man-hours.";
 export const CONDUIT_STICK_FEET = 10;
 export const FEET_UNITS = new Set(["LF", "100 LF", "1000 LF"]);
 

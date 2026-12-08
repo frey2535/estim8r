@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const cors = {"Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods":"POST, OPTIONS"};
+const cors = {"Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version", "Access-Control-Allow-Methods":"POST, OPTIONS", "Access-Control-Max-Age":"86400", "Vary":"Origin"};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers:{...cors,"Content-Type":"application/json"}});
 Deno.serve(async req => {
   if(req.method === "OPTIONS") return new Response(null,{headers:cors});
@@ -43,8 +43,11 @@ Deno.serve(async req => {
     if(reservation.provider_id) return json({id:reservation.provider_id,status:reservation.status});
     if(Date.now()-Date.parse(reservation.created_at)>23*3600000) return json({error:"Expired request; check delivery before sending again"},409);
     const response = await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":profile.org_id+"/"+user.id+"/"+requestId},body:JSON.stringify({from,to:[to],subject,text:message,reply_to:user.email,attachments:[{filename,content:pdf}]})});
-    const result = await response.json();
-    if(!response.ok || !result.id) return json({error:"Email provider did not accept the request. Retry using the same request."},502);
+    const result = await response.json().catch(() => ({}));
+    if(!response.ok || !result.id) {
+      console.error("send-supplier-quote provider rejection", { status: response.status, name: result?.name, message: result?.message });
+      return json({error: response.status === 401 || response.status === 403 ? "Email provider credentials or sender authorization were rejected. Check the Resend API key and verified sender." : response.status === 422 ? "Email provider rejected the recipient, sender, or PDF attachment. Verify the recipient and SUPPLIER_QUOTE_FROM sender." : "Email provider did not accept the request. Check Resend configuration and retry using the same request."},502);
+    }
     const {error:saveError} = await admin.from("supplier_quote_emails").update({provider_id:result.id,status:"submitted"}).eq("id",requestId).eq("org_id",profile.org_id);
     if(saveError) return json({error:"Provider accepted request but history update failed; retry same request"},503);
     return json({id:result.id,status:"submitted"});

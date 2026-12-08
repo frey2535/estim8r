@@ -183,7 +183,13 @@ export default function EstimateLineCard({
                 category={row.category}
                 placeholder={laborPickerPlaceholder(row)}
                 onSelect={(item) => onPickLabor?.(row, item)}
-              /></>}
+              />
+              {row.laborFallback ? (
+                <p className="mt-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  Manual size {row.laborFallback.requestedDescription} uses {row.laborFallback.matchedSize} labor basis (next larger listed size).
+                </p>
+              ) : null}
+              </>}
               <Cell value={row.description || ""} set={v => onPatch?.(row.id, "customDescription", v)} placeholder={row.itemType === "Rental Equipment" ? "Equipment size / custom rental" : "Or type custom labor item"} />
             </div>
             <Field label={row.itemType === "Rental Equipment" ? "Equipment quantity" : "Installation quantity"}>

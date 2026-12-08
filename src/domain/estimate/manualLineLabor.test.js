@@ -7,6 +7,7 @@ import {
   filterLaborLibrary,
   hydrateManualLineLabor,
   laborInstallQuantity,
+  nearestLargerBreakerLaborItem,
 } from "./manualLineLabor.js";
 import { defaultProductivityFactors, setFactorMultiplier } from "../labor/productivity.js";
 import { EXPERIMENTAL_LABOR_SOURCE } from "../labor/sources.js";
@@ -40,6 +41,14 @@ function line(overrides = {}) {
     ...overrides,
   };
 }
+
+const typed60A2Pole = nearestLargerBreakerLaborItem("2 pole 60A breaker", AUDITED_LABOR_ITEMS);
+assert(typed60A2Pole?.id === "EL-01586" && typed60A2Pole.size === "100 A", "typed 2-pole 60A breaker uses next larger 2-pole 100A manual row");
+assert(typed60A2Pole?.labor_units?.[0]?.normal_mh === 0.242, "typed 2-pole 60A breaker uses the 100A row labor basis");
+assert(nearestLargerBreakerLaborItem("1 pole 60A breaker", AUDITED_LABOR_ITEMS)?.id === "EL-01578", "one-pole breaker fallback remains one-pole");
+assert(nearestLargerBreakerLaborItem("3 pole 60A breaker", AUDITED_LABOR_ITEMS)?.id === "EL-01594", "three-pole breaker fallback remains three-pole");
+assert(nearestLargerBreakerLaborItem("2 pole 900A breaker", AUDITED_LABOR_ITEMS) === null, "no larger listed breaker means no invented labor match");
+assert(nearestLargerBreakerLaborItem("60A EV charger", AUDITED_LABOR_ITEMS) === null, "fallback only applies to explicitly described breakers");
 
 const emtItem = AUDITED_LABOR_ITEMS.find((row) => row.id === "EL-00039");
 const pvcItem = AUDITED_LABOR_ITEMS.find((row) => row.id === "EL-00576");

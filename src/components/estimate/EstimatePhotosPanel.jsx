@@ -11,6 +11,7 @@ export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }
   const [photos, setPhotos] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [supplier,setSupplier]=useState("");
   const [agent,setAgent]=useState("");
   const [received,setReceived]=useState(new Date().toISOString().slice(0,10));
@@ -32,9 +33,8 @@ export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }
     finally { setBusy(false); }
   }
 
-  async function upload(event) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = "";
+  async function uploadFiles(fileList) {
+    const files = Array.from(fileList || []);
     if (!files.length || busy) return;
     setBusy(true);
     setError("");
@@ -75,6 +75,38 @@ export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }
     finally { setBusy(false); }
   }
 
+  async function upload(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    await uploadFiles(files);
+  }
+
+  function handleDragOver(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!busy) event.dataTransfer.dropEffect = "copy";
+  }
+
+  function handleDragEnter(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!busy && Array.from(event.dataTransfer?.types || []).includes("Files")) setDragging(true);
+  }
+
+  function handleDragLeave(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+  }
+
+  async function handleDrop(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragging(false);
+    if (busy) return;
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (files.length) await uploadFiles(files);
+  }
   async function remove(photo) {
     if (!window.confirm("Delete this attachment from this estimate?")) return;
     try { await deleteSyncedEstimatePhoto(photo); await refresh(); }
@@ -82,16 +114,18 @@ export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }
   }
 
   return (
-    <section className="rounded-xl border border-border bg-card p-4 space-y-4">
+    <section className={`rounded-xl border bg-card p-4 space-y-4 transition-colors ${dragging ? "border-2 border-dashed border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border"}`} onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop} aria-label="Estimate photos and attachments drop area">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1"><h3 className="font-bold">Estimate Photos & Attachments</h3><p className="text-xs text-muted-foreground">Attachments synchronize across signed-in company devices. Existing device attachments are uploaded when opened; Buildr transfer is not yet available.</p><div className="mt-2 grid gap-2 sm:grid-cols-4"><input aria-label="Supplier name for quote import" value={supplier} onChange={e=>setSupplier(e.target.value)} placeholder="Supplier name" className="rounded border bg-background p-2 text-xs"/><input aria-label="Supplier selling agent" value={agent} onChange={e=>setAgent(e.target.value)} placeholder="Supplier selling agent" className="rounded border bg-background p-2 text-xs"/><input aria-label="Quote date received" type="date" value={received} onChange={e=>setReceived(e.target.value)} className="rounded border bg-background p-2 text-xs"/><input aria-label="Supplier quote reference" value={reference} onChange={e=>setReference(e.target.value)} placeholder="Quote number" className="rounded border bg-background p-2 text-xs"/></div></div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input ref={galleryRef} className="hidden" type="file" multiple onChange={upload} aria-label="Upload estimate attachments" />
           <input ref={cameraRef} className="hidden" type="file" accept="image/*" capture="environment" onChange={upload} aria-label="Take estimate photo" />
           <button type="button" disabled={!estimateId || busy} onClick={() => galleryRef.current?.click()} className="rounded-lg border px-3 py-2 text-sm flex items-center gap-2"><ImagePlus size={16}/>Upload</button>
           <button type="button" disabled={!estimateId || busy} onClick={() => cameraRef.current?.click()} className="rounded-lg border px-3 py-2 text-sm flex items-center gap-2"><Camera size={16}/>Take photo</button>
         </div>
       </div>
+      {dragging && <div className="rounded-lg border-2 border-dashed border-primary bg-primary/5 px-4 py-6 text-center text-sm font-semibold text-primary" role="status">Drop files to attach them to this estimate</div>}
+      {!dragging && <p className="text-xs text-muted-foreground">Drag and drop photos or files anywhere in this section, or use Upload / Take photo.</p>}
       {busy && <p role="status">Saving attachments...</p>}
       {quoteResult && <div className="rounded border p-3 text-sm"><strong>Supplier quote import results — {quoteResult.fileName}</strong><p>{quoteResult.rows.length} quoted rows extracted; {quoteResult.applied} estimate lines updated.</p>{quoteResult.rows.map((row,i)=><div key={row.id || i} className="grid grid-cols-4 gap-2 border-t py-1"><span>{row.model}</span><span>{row.description}</span><span>{row.unit}</span><strong>{row.unitCost == null ? "Needs review" : row.unitCost}</strong></div>)}{quoteResult.unmatched.length>0 && <p>Unmatched estimate items: {quoteResult.unmatched.join(", ")}</p>}</div>}
       {error && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600"><span>{error}</span><button type="button" disabled={busy} onClick={retrySync} className="rounded border px-3 py-1 text-foreground">Retry cloud sync</button></div>}

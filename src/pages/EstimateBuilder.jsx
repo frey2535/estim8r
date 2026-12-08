@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { DragDropContext, Draggable, Droppable } from "@hello-pangea/dnd";
 import { Plus } from "lucide-react";
 import { compositeWage, defaultCrew, SHOP_HOURLY_RATE } from "@/domain/labor/employeeClasses";
-import { clearLiveEstimateDraft, consumeRestoreJobRoute, openEstimateSession, persistShopWageBook, readActiveEstimate, readEstimate, readLiveEstimateDraft, readShopWageBook, writeLiveEstimateDraft } from "@/domain/estimate/estimateStore";
+import { clearLiveEstimateDraft, consumeRestoreJobRoute, openEstimateSession, persistShopWageBook, readActiveEstimate, readEstimate, readLiveEstimateDraft, readShopWageBook, shouldClearLiveEstimateDraft, writeLiveEstimateDraft } from "@/domain/estimate/estimateStore";
 import { estimateFileNameForSave, estimateGrandTotal, isDrawingFileName } from "@/domain/estimate/projectDocuments";
 import SaveProjectDocuments from "@/components/estimate/SaveProjectDocuments";
 import EstimatePhotosPanel from "@/components/estimate/EstimatePhotosPanel";
@@ -126,6 +126,7 @@ export default function EstimateBuilder() {
   useEffect(() => {
     const restoreAfterRefresh = consumeRestoreJobRoute().startsWith("/estimates/new");
     const live = readLiveEstimateDraft();
+    const restoredLiveDraft = shouldClearLiveEstimateDraft({ openFile, restoreAfterRefresh, liveDraft: live });
     let stored = null;
     if (openFile) {
       stored = openEstimateSession({ fileName: openFile, fileSize: openSize });
@@ -134,7 +135,6 @@ export default function EstimateBuilder() {
     } else {
       openEstimateSession({});
     }
-    if (live) clearLiveEstimateDraft();
     const shop = readShopWageBook();
     if (stored) {
       const nextCrew = applyRatesToCrew(stored.crew?.length ? stored.crew : defaultCrew(shop), defaultLaborRates(shop));
@@ -188,6 +188,9 @@ export default function EstimateBuilder() {
       setPdfDesign(DEFAULT_PDF_DESIGN);
     }
     setReady(true);
+    // Only clear the recovery snapshot after this mount actually restored it.
+    // Opening a fresh estimate or another saved estimate must never discard an unrelated draft.
+    if (restoredLiveDraft) clearLiveEstimateDraft();
   }, [openFile, openSize]);
 
   useEffect(() => {

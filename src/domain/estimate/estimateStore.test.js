@@ -1,5 +1,5 @@
 import { ACTIVE_ESTIMATE_KEY, estimateStorageKey, WAGE_BOOK_KEY } from "./fromTakeoff.js";
-import { clearLiveEstimateDraft, consumeRestoreJobRoute, openEstimateSession, persistShopWageBook, readActiveEstimate, readLiveEstimateDraft, readShopWageBook, startNewEstimate, writeEstimate, writeLiveEstimateDraft } from "./estimateStore.js";
+import { clearLiveEstimateDraft, consumeRestoreJobRoute, openEstimateSession, persistShopWageBook, readActiveEstimate, readLiveEstimateDraft, readShopWageBook, shouldClearLiveEstimateDraft, startNewEstimate, writeEstimate, writeLiveEstimateDraft } from "./estimateStore.js";
 import { defaultCrew } from "../labor/employeeClasses.js";
 import { LABOR_RATES_KEY, LEGACY_DEFAULT_WAGES } from "../labor/rates.js";
 
@@ -22,6 +22,11 @@ globalThis.sessionStorage = {
   setItem: (key, value) => { session.set(key, String(value)); },
   removeItem: (key) => { session.delete(key); },
 };
+
+assert(shouldClearLiveEstimateDraft({ openFile: "", restoreAfterRefresh: false, liveDraft: { header: { projectName: "Unsaved" } } }) === false, "opening a fresh estimate must not clear an unrelated live draft");
+assert(shouldClearLiveEstimateDraft({ openFile: "existing.pdf", restoreAfterRefresh: true, liveDraft: { header: { projectName: "Unsaved" } } }) === false, "opening another saved estimate must not clear the live draft");
+assert(shouldClearLiveEstimateDraft({ openFile: "", restoreAfterRefresh: true, liveDraft: { header: { projectName: "Restored" } } }) === true, "clear the live draft only after selecting it for restoration");
+assert(shouldClearLiveEstimateDraft({ openFile: "", restoreAfterRefresh: true, liveDraft: null }) === false, "no snapshot means nothing to clear");
 
 const saved = writeEstimate({
   fileName: "soccer.pdf",

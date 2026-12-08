@@ -12,8 +12,9 @@ import {
 import { useAuth } from "@/lib/AuthContext";
 import { buildrApiUrl, fetchBuildrAccountStatus, saveBuildrProjectDocuments } from "@/api/buildrBridge";
 import { readLinkedBuildrCompanyId } from "@/lib/buildrCompany";
-import { readEstimate, writeEstimate } from "@/domain/estimate/estimateStore";
+import { readEstimate, writeEstimate, writeLiveEstimateDraft } from "@/domain/estimate/estimateStore";
 import {
+  PROJECT_FOLDER_INDEX_KEY,
   buildMarkupPages,
   makeEstimateId,
   buildrSyncFromResult,
@@ -92,8 +93,12 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
 
   async function saveLocal(extra = {}, name = projectName) {
     const storageName = estimateFileNameForSave({ fileName, projectName: name });
-    persistDraft(name, { fileName: storageName });
-    upsertProjectFolder({
+    const saved = persistDraft(name, { fileName: storageName });
+    const verified = readEstimate(storageName, fileSize);
+    if (!verified || verified.id !== saved.id || JSON.stringify(verified) !== JSON.stringify(saved)) {
+      throw new Error("Estimate storage verification failed. Keep this estimate open and retry.");
+    }
+    const folder = upsertProjectFolder({
       projectName: name,
       projectAddress,
       fileName: storageName,
@@ -102,6 +107,10 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
       buildrProjectId: extra.buildrProjectId || null,
       drawingName: extra.drawingName || (hasDrawing ? fileName : ""),
     });
+    const folders = JSON.parse(localStorage.getItem(PROJECT_FOLDER_INDEX_KEY) || "[]");
+    if (!folders.some((entry) => entry.id === folder.id && entry.fileName === storageName)) {
+      throw new Error("Estimate folder verification failed.");
+    }
     return storageName;
   }
 
@@ -174,19 +183,20 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
     if (!force && !forceLocal && lastRun.current === fingerprint && !promptOpen) return;
     setBusy(true);
     setStatusKind("");
+    setStatus("Saving estimate…");
+    writeLiveEstimateDraft(estimate);
     try {
+      if (forceLocal) {
+        await saveLocal({ savedTo: "estim8r" }, name);
+        lastRun.current = fingerprint;
+        setOk("Saved on this device in the Estimates folder. Company sync is separate.");
+        return;
+      }
       const companyId = readLinkedBuildrCompanyId(user);
       const storageName = estimateFileNameForSave({ fileName, projectName: name });
       const current = storedEstimate(estimate, storageName, fileSize);
       const existingProjectId = current.buildrSync?.projectId || estimate?.buildrSync?.projectId || null;
       const expectBuildr = Boolean(companyId || existingProjectId);
-
-      if (forceLocal) {
-        await saveLocal({ savedTo: "estim8r" }, name);
-        lastRun.current = fingerprint;
-        setOk("Saved in the Estimates folder under this project name.");
-        return;
-      }
 
       if (!buildrApiUrl()) {
         await saveLocal({ savedTo: "estim8r" }, name);
@@ -251,11 +261,8 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
         ? `${decision.warning} Saved in Estim8r.`
         : "Saved in the Estimates folder under this project name.");
     } catch (error) {
-      await saveLocal({ savedTo: "estim8r" }, name);
-      lastRun.current = fingerprint;
-      setOk(error?.message
-        ? `${error.message} The estimate was still saved in Estim8r.`
-        : "Buildr could not save this estimate. It was still saved in Estim8r.");
+      writeLiveEstimateDraft(estimate);
+      setErrorStatus(`${error?.message || "Unable to save estimate."} Keep this estimate open; your edits have not been cleared. Retry Save estimate.`);
     } finally {
       setBusy(false);
     }
@@ -316,6 +323,8 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
   }
 
   function requestSave() {
+    writeLiveEstimateDraft(estimate);
+    setStatus("Save requested…");
     if (!canSaveProjectDocuments({ projectName })) {
       setDraftName(projectName);
       setNameError(saveRequiresProjectName({ projectName }));
@@ -349,7 +358,7 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
         type="button"
         onClick={requestSave}
         disabled={busy}
-        className="w-fit rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60 dark:bg-orange-500"
+        className="min-h-[48px] touch-manipulation w-fit rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60 dark:bg-orange-500"
       >
         {busy ? "Saving…" : "Save estimate"}
       </button>

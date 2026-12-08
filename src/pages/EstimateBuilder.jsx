@@ -22,7 +22,7 @@ import NamedCrewPicker from "@/components/labor/NamedCrewPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DEFAULT_VISIBLE_TOTALS, includeTotalsCard as totalsCardIncluded, resolveVisibleTotals, setAllLinesIncluded, TOTAL_OPTIONS, visibleTotalRows } from "@/domain/estimate/presentation";
 import { calculateBidByScope, calculateWorkCategoryBreakdown } from "@/domain/estimate/trueElectricalTakeoff";
-import { applyLibraryItemToLine, applyManualLineLabor, clearLaborPick, hydrateManualLineLabor, laborPickStillMatches, shouldHydrateManualLabor } from "@/domain/estimate/manualLineLabor";
+import { applyLibraryItemToLine, applyManualLineLabor, clearLaborPick, hydrateManualLineLabor, laborPickStillMatches, nearestLargerBreakerLaborItem, shouldHydrateManualLabor } from "@/domain/estimate/manualLineLabor";
 import { categoriesForType } from "@/domain/estimate/lineLaborCatalog";
 import EstimateLineCard from "@/components/estimate/EstimateLineCard";
 import EstimateSupplyQuote from "@/components/estimate/EstimateSupplyQuote";
@@ -364,6 +364,22 @@ export default function EstimateBuilder() {
       const next = { ...line, [key]: value, ...(line.scopeGenerated ? { scopeManuallyEdited: true } : {}) };
       if (key === "customDescription") {
         const custom = clearLaborPick(next);
+        const typedDescription = String(value || "");
+        const fallback = nearestLargerBreakerLaborItem(typedDescription, library);
+        if (fallback) {
+          const applied = applyLibraryItemToLine({ ...custom, description: typedDescription }, fallback, { factors, rate: wage.rate });
+          return {
+            ...applied,
+            description: typedDescription,
+            laborFallback: {
+              requestedDescription: typedDescription,
+              matchedItemId: fallback.id,
+              matchedSize: fallback.size,
+              reason: "No exact manual size; using the next larger listed breaker with the same pole count.",
+            },
+            notes: [applied.notes, `Labor basis: next larger listed size (${fallback.size}) for manually entered ${typedDescription}.`].filter(Boolean).join(" · "),
+          };
+        }
         return { ...custom, description: value, laborMhPerUnit: line.laborItemId ? 0 : line.laborMhPerUnit, laborMhEdited: !line.laborItemId && line.laborMhEdited };
       }
       if (key === "rentalEquipment") return { ...next, description: value, unit: "EA", laborMhPerUnit: 0, laborMhEdited: true };

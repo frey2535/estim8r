@@ -172,6 +172,17 @@ assert(money.material === 100, `material ${money.material}`);
 assert(money.labor === 100, `labor ${money.labor}`);
 assert(Math.abs(money.total - 242) < 0.001, `grand ${money.total}`);
 
+const summedLaborHours = estimateGrandTotal({
+  itemized: true,
+  lines: [
+    { quantity: 2, unit: "EA", laborMhPerUnit: 0.5, laborRate: 75, included: true },
+    { quantity: 4, unit: "EA", laborMhPerUnit: 0.75, laborRate: 75, included: true },
+    { quantity: 10, unit: "EA", laborMhPerUnit: 8, laborRate: 75, included: false },
+    { itemType: "Rental Equipment", quantity: 3, unit: "EA", laborMhPerUnit: 4, laborRate: 75, included: true },
+  ],
+});
+assert(Math.abs(summedLaborHours.hours - 4) < 0.0001, `total man-hours sum included line-item hours (1.00 + 3.00), got ${summedLaborHours.hours}`);
+
 const rentalTotals = estimateGrandTotal({
   overhead: 0, profit: 0, materialMarkup: 20,
   lines: [

@@ -126,6 +126,7 @@ export default function EstimateBuilder() {
   useEffect(() => {
     const restoreAfterRefresh = consumeRestoreJobRoute().startsWith("/estimates/new");
     const live = readLiveEstimateDraft();
+    const restoredLiveDraft = !openFile && restoreAfterRefresh && Boolean(live);
     let stored = null;
     if (openFile) {
       stored = openEstimateSession({ fileName: openFile, fileSize: openSize });
@@ -134,7 +135,6 @@ export default function EstimateBuilder() {
     } else {
       openEstimateSession({});
     }
-    if (live) clearLiveEstimateDraft();
     const shop = readShopWageBook();
     if (stored) {
       const nextCrew = applyRatesToCrew(stored.crew?.length ? stored.crew : defaultCrew(shop), defaultLaborRates(shop));
@@ -188,6 +188,9 @@ export default function EstimateBuilder() {
       setPdfDesign(DEFAULT_PDF_DESIGN);
     }
     setReady(true);
+    // Only clear the recovery snapshot after this mount actually restored it.
+    // Opening a fresh estimate or another saved estimate must never discard an unrelated draft.
+    if (restoredLiveDraft) clearLiveEstimateDraft();
   }, [openFile, openSize]);
 
   useEffect(() => {

@@ -12,7 +12,7 @@ import {
 import { useAuth } from "@/lib/AuthContext";
 import { buildrApiUrl, fetchBuildrAccountStatus, saveBuildrProjectDocuments } from "@/api/buildrBridge";
 import { readLinkedBuildrCompanyId } from "@/lib/buildrCompany";
-import { readEstimate, writeEstimate, writeLiveEstimateDraft } from "@/domain/estimate/estimateStore";
+import { RESTORE_JOB_KEY, readEstimate, writeEstimate, writeLiveEstimateDraft } from "@/domain/estimate/estimateStore";
 import {
   PROJECT_FOLDER_INDEX_KEY,
   buildMarkupPages,
@@ -62,6 +62,7 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
   const [busy, setBusy] = useState(false);
   const lastRun = useRef("");
   const promptedFor = useRef("");
+  const backupInput = useRef(null);
 
   function setOk(message) {
     setStatusKind("ok");
@@ -322,6 +323,37 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
     } finally { setBusy(false); }
   }
 
+  async function restoreBackupFile(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    setErrorStatus("");
+    try {
+      const parsed = JSON.parse(await file.text());
+      const name = String(parsed?.header?.projectName || "").trim();
+      if (!name || !Array.isArray(parsed?.lines)) {
+        throw new Error("This is not a valid Estim8r estimate backup.");
+      }
+      const storageName = estimateFileNameForSave({ fileName: parsed.fileName || "", projectName: name });
+      const restored = {
+        ...parsed,
+        id: parsed.id || makeEstimateId(),
+        fileName: storageName,
+        fileSize: Number(parsed.fileSize) || 0,
+        header: { ...parsed.header, projectName: name },
+      };
+      // Restore locally without starting a cloud write. The user can explicitly
+      // save/sync after confirming the restored estimate is correct.
+      writeEstimate(restored, { skipCloud: true });
+      sessionStorage.setItem(RESTORE_JOB_KEY, "/estimates/new");
+      window.location.assign(`/estimates/new?file=${encodeURIComponent(storageName)}&size=${restored.fileSize}`);
+    } catch (error) {
+      setErrorStatus(error?.message || "Could not restore this estimate backup.");
+      setBusy(false);
+      if (event?.target) event.target.value = "";
+    }
+  }
+
   function requestSave() {
     writeLiveEstimateDraft(estimate);
     setStatus("Save requested…");
@@ -362,6 +394,8 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
       >
         {busy ? "Saving…" : "Save estimate"}
       </button>
+      <input ref={backupInput} type="file" accept="application/json,.json" className="hidden" onChange={restoreBackupFile} aria-label="Select an Estim8r estimate backup" />
+      <button type="button" disabled={busy} onClick={() => backupInput.current?.click()} className="min-h-[44px] touch-manipulation w-fit rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-60">Restore estimate backup</button>
       <button type="button" disabled={busy} onClick={() => void saveAnotherCopy()}
         className="w-fit rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-60">
         Save another copy

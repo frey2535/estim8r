@@ -165,7 +165,7 @@ async function readWebLocationUrl(file) {
   if (!file?.text) return "";
   try {
     const text = await file.text();
-    const match = text.match(/https?:\\/\\/[^\\s"'<>]+/i);
+    const match = text.match(/https?:\/\/[^\s"'<>]+/i);
     return match?.[0]?.replace(/&amp;/g, "&") || "";
   } catch {
     return "";

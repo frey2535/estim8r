@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, ImagePlus, Trash2, FileText } from "lucide-react";
+import { Camera, ImagePlus, Trash2, FileText, Link as LinkIcon } from "lucide-react";
 import { extractQuoteDocument } from "@/domain/estimate/quoteDocument";
 import { parseSupplierQuoteText } from "@/domain/estimate/supplierQuoteExtraction";
 import { requireSupabase } from "@/api/supabaseClient";
@@ -140,15 +140,57 @@ export default function EstimatePhotosPanel({ estimateId, onApplySupplierQuote }
   );
 }
 
+async function isRenderableImage(file, mimeType = "") {
+  if (String(mimeType || file?.type || "").toLowerCase().startsWith("image/")) return true;
+  if (!file?.slice) return false;
+  try {
+    const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const starts = (...signature) => signature.every((value, index) => bytes[index] === value);
+    return starts(0xff, 0xd8, 0xff)
+      || starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+      || starts(0x47, 0x49, 0x46, 0x38)
+      || (starts(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50)
+      || (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70
+        && [0x68, 0x65, 0x69, 0x63, 0x6d, 0x69, 0x66].includes(bytes[8]));
+  } catch {
+    return false;
+  }
+}
+
+function isWebLocationShortcut(photo) {
+  return /\\.(webloc|url)$/i.test(String(photo?.name || ""));
+}
+
 function PhotoCard({ photo, onDelete, onChange }) {
   const [url, setUrl] = useState("");
+  const [imageFile, setImageFile] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => {
+    let active = true;
     const next = URL.createObjectURL(photo.file);
     setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [photo.file]);
+    setImageFailed(false);
+    isRenderableImage(photo.file, photo.mimeType).then((result) => {
+      if (active) setImageFile(result);
+    });
+    return () => {
+      active = false;
+      URL.revokeObjectURL(next);
+    };
+  }, [photo.file, photo.mimeType]);
   return <div className="rounded-lg border overflow-hidden">
-    {url && <a href={url} download={photo.name}>{photo.mimeType?.startsWith("image/") && photo.mimeType !== "image/svg+xml" ? <img src={url} alt={photo.description || photo.name} className="aspect-square w-full object-cover" /> : <div className="flex aspect-square flex-col items-center justify-center gap-2 p-2"><FileText size={32}/><span className="break-all text-xs">{photo.name}</span></div>}</a>}
+    {url && <a href={url} download={photo.name} className="block">
+      {imageFile && !imageFailed ? (
+        <img src={url} alt={photo.description || photo.name} onError={() => setImageFailed(true)} className="aspect-square w-full bg-muted object-cover" />
+      ) : (
+        <div className="flex aspect-square flex-col items-center justify-center gap-2 bg-muted/30 p-3 text-center">
+          {isWebLocationShortcut(photo) ? <LinkIcon size={32} /> : <FileText size={32} />}
+          <span className="break-all text-xs">{photo.name}</span>
+          {isWebLocationShortcut(photo) ? <span className="text-[11px] text-muted-foreground">Web link shortcut — download the original image and upload it to display a photo preview.</span> : null}
+          {imageFile && imageFailed ? <span className="text-[11px] text-muted-foreground">This image format cannot be previewed in this browser.</span> : null}
+        </div>
+      )}
+    </a>}
     <div className="p-2 space-y-2">
       <input aria-label="Attachment description" className="w-full rounded border bg-background p-1 text-xs" defaultValue={photo.description} onBlur={(event) => { if (event.target.value !== photo.description) onChange(event.target.value); }} placeholder="Attachment description" />
       <button type="button" onClick={onDelete} className="text-xs text-red-600 flex items-center gap-1"><Trash2 size={13}/>Delete</button>

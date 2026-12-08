@@ -206,6 +206,10 @@ export function readLiveEstimateDraft() {
   }
 }
 
+export function shouldClearLiveEstimateDraft({ openFile = "", restoreAfterRefresh = false, liveDraft = null } = {}) {
+  return !openFile && restoreAfterRefresh && Boolean(liveDraft);
+}
+
 export function clearLiveEstimateDraft() {
   try {
     sessionStorage.removeItem(LIVE_ESTIMATE_KEY);

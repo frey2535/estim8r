@@ -158,18 +158,33 @@ async function isRenderableImage(file, mimeType = "") {
 }
 
 function isWebLocationShortcut(photo) {
-  return /\\.(webloc|url)$/i.test(String(photo?.name || ""));
+  return /\.(webloc|url)$/i.test(String(photo?.name || ""));
+}
+
+async function readWebLocationUrl(file) {
+  if (!file?.text) return "";
+  try {
+    const text = await file.text();
+    const match = text.match(/https?:\\/\\/[^\\s"'<>]+/i);
+    return match?.[0]?.replace(/&amp;/g, "&") || "";
+  } catch {
+    return "";
+  }
 }
 
 function PhotoCard({ photo, onDelete, onChange }) {
   const [url, setUrl] = useState("");
   const [imageFile, setImageFile] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [shortcutUrl, setShortcutUrl] = useState("");
   useEffect(() => {
     let active = true;
     const next = URL.createObjectURL(photo.file);
     setUrl(next);
     setImageFailed(false);
+    setImageFile(false);
+    setShortcutUrl("");
+    if (isWebLocationShortcut(photo)) readWebLocationUrl(photo.file).then((value) => { if (active) setShortcutUrl(value); });
     isRenderableImage(photo.file, photo.mimeType).then((result) => {
       if (active) setImageFile(result);
     });
@@ -186,7 +201,8 @@ function PhotoCard({ photo, onDelete, onChange }) {
         <div className="flex aspect-square flex-col items-center justify-center gap-2 bg-muted/30 p-3 text-center">
           {isWebLocationShortcut(photo) ? <LinkIcon size={32} /> : <FileText size={32} />}
           <span className="break-all text-xs">{photo.name}</span>
-          {isWebLocationShortcut(photo) ? <span className="text-[11px] text-muted-foreground">Web link shortcut — download the original image and upload it to display a photo preview.</span> : null}
+          {isWebLocationShortcut(photo) ? <span className="text-[11px] text-muted-foreground">This is a web link, not an image file. Upload the original photo to display its preview.</span> : null}
+          {shortcutUrl ? <span className="text-[11px]"><a href={shortcutUrl} target="_blank" rel="noreferrer" className="text-primary underline">Open Google Photos link</a></span> : null}
           {imageFile && imageFailed ? <span className="text-[11px] text-muted-foreground">This image format cannot be previewed in this browser.</span> : null}
         </div>
       )}

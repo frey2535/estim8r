@@ -16,6 +16,24 @@ assert(fixture.sourceKind.includes("image-only"), "fixture records that this is 
 
 const electricalPlans = fixture.sheets.filter((sheet) => sheet.discipline === "electrical" && sheet.kind === "drawing");
 assert(electricalPlans.map((sheet) => sheet.sheetId).join(",") === "E1.1,E1.2,E2.1,E2.2,E2.3", "five electrical lighting/power plans are identified");
+const expectedElectricalPages = { "E1.1": 75, "E1.2": 76, "E2.1": 77, "E2.2": 78, "E2.3": 79 };
+for (const sheet of electricalPlans) {
+  assert(sheet.pdfPage === expectedElectricalPages[sheet.sheetId], `${sheet.sheetId} is mapped to the OCR-verified PDF page`);
+}
+const ocrTitleSamples = [
+  { text: "1ST FLOOR LIGHTING PLAN E1.1", sheetId: "E1.1", kind: "drawing" },
+  { text: "2ND FLOOR LIGHTING PLAN E1.2", sheetId: "E1.2", kind: "drawing" },
+  { text: "1ST FLOOR - POWER PLAN E2.1", sheetId: "E2.1", kind: "drawing" },
+  { text: "2ND FLOOR - POWER PLAN E2.2", sheetId: "E2.2", kind: "drawing" },
+  { text: "ROOF POWER E2.3", sheetId: "E2.3", kind: "drawing" },
+  { text: "ELECTRICAL RISER DIAGRAM E3.1", sheetId: "E3.1", kind: "oneline" },
+  { text: "ELECTRICAL SCHEDULES E3.2", sheetId: "E3.2", kind: "equipment-schedule" },
+  { text: "ELECTRICAL SPECIFICATIONS E4.1", sheetId: "E4.1", kind: "spec" },
+];
+for (const sample of ocrTitleSamples) {
+  assert(parseSheetId(sample.text) === sample.sheetId, `OCR title sample resolves ${sample.sheetId}`);
+  assert(classifyPageText(sample.text) === sample.kind, `OCR title sample classifies ${sample.sheetId} as ${sample.kind}`);
+}
 for (const sheet of electricalPlans) {
   assert(parseSheetId(sheet.sheetId) === sheet.sheetId, `sheet ID ${sheet.sheetId} parses`);
   assert(pageMatchesTrade(sheet, "electrical"), `${sheet.sheetId} belongs to electrical`);

@@ -369,7 +369,7 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
       setErrorStatus(saveRequiresProjectName({ projectName }));
       return;
     }
-    void runSave({ force: true, forceLocal: true });
+    void runSave({ force: true, forceLocal: false });
   }
 
   function acceptName(event) {

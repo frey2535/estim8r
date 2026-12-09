@@ -1,4 +1,4 @@
-export const SHEET_ID_RE = /\b([A-Z]{1,3})[- ]?(\d{1,2})[.-](\d{2})[A-Z]?\b/i;
+export const SHEET_ID_RE = /\b([A-Z]{1,3})[- ]?(\d{1,3})[.-](\d{1,2})[A-Z]?\b/i;
 export const COMPACT_SHEET_ID_RE = /\b([A-Z]{1,3})[- ]?(\d{3,4})[A-Z]?\b/i;
 
 const PREFIX_TRADE = {
@@ -64,7 +64,7 @@ export function parseSheetId(text) {
 export function electricalSheetLooksLikePlan(sheetId) {
   const raw = String(sheetId || "").toUpperCase();
   if (!/^E[A-Z]*/.test(raw)) return false;
-  const dotted = raw.match(/^E[A-Z]*[- ]?(\d{1,2})\.(\d{2})/);
+  const dotted = raw.match(/^E[A-Z]*[- ]?(\d{1,3})\.(\d{1,2})/);
   if (dotted) return Number(dotted[1]) >= 1 && Number(dotted[1]) <= 4;
   const compact = raw.match(/^E[A-Z]*[- ]?(\d{3,4})/);
   if (!compact) return false;

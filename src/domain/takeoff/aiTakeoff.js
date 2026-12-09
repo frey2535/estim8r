@@ -357,6 +357,12 @@ function phrasesFromTokens(tokens) {
 export function shouldScan(page, trade) {
   if (!page) return false;
   if (looksLikeCoverOrRendering(page) || looksLikeIndexPage(page)) return false;
+  const kind = String(page.kind || "").toLowerCase();
+  const titleContext = [page.title, page.sheetId, ...(page.tokens || []).map((token) => token.text)].filter(Boolean).join(" ");
+  // Sheet number prefixes alone do not make a riser, schedule, detail, or
+  // specification sheet a floor plan (e.g. E3.1/E3.2/E4.1 in 121 Madison).
+  if (["oneline", "equipment-schedule", "lighting-schedule", "device-schedule", "legend", "detail", "spec"].includes(kind)) return false;
+  if (/\b(?:electrical\s+)?riser(?:\s+diagram)?\b|\belectrical\s+schedules?\b|\belectrical\s+specifications?\b/i.test(titleContext)) return false;
   if (isNonPlanSheetKind(page.kind) || page.kind === "spec") {
     if (!(trade === "electrical" && looksLikeElectricalPlan(page))) return false;
   }

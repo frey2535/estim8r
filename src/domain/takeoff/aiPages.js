@@ -26,6 +26,7 @@ export async function readAiPages(fileBytes, options = {}) {
     let items = await extractPdfPageItems(pdf, pageNumber);
     let ocrUsed = false;
     let ocrConfidence = null;
+    let ocrError = "";
     // The AI takeoff pipeline must use the same scanned-page OCR evidence as
     // document indexing. Without this, image-only plans are rasterized for
     // geometry but their sheet IDs, legend tags and circuit labels stay empty.
@@ -56,6 +57,7 @@ export async function readAiPages(fileBytes, options = {}) {
         canvas.height = 1;
       } catch (error) {
         // A page OCR failure must not abort takeoff of the rest of the set.
+        ocrError = String(error?.message || "OCR failed");
         options.onPageOcrError?.({ page: pageNumber, error });
       }
     }
@@ -87,6 +89,7 @@ export async function readAiPages(fileBytes, options = {}) {
       ocrUsed,
       ocrConfidence,
       ocrTokenCount: ocrUsed ? tokens.length : 0,
+      ocrError,
     };
     // Raster blobs stay on rasterPaths. Merging them into paths made the
     // geometry-first scan O(paths × legend × prototypes) hang on real CAD PDFs.

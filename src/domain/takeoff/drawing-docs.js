@@ -3,7 +3,7 @@ import { electricalSheetLooksLikePlan, findSheetId, tradeFromSheetId } from "./s
 const LEGEND_RE = /electrical\s+legend|lighting\s+legend|symbol\s+legend|\blegend\b|abbreviation/i;
 const LIGHTING_SCHED_RE = /lighting\s+fixture\s+schedule|fixture\s+schedule|luminaire\s+schedule|lighting\s+schedule/i;
 const DEVICE_SCHED_RE = /device\s+schedule|receptacle\s+schedule|switch\s+schedule/i;
-const EQUIP_SCHED_RE = /(?:electrical\s+)?(?:equipment|panel|electrical)\s+schedules?\b|mechanical\s+equipment/i;
+const EQUIP_SCHED_RE = /(?:electrical|equipment|panel)\s+schedules?\b|mechanical\s+equipment/i;
 const ONELINE_RE = /\b(?:electrical\s+)?riser(?:\s+diagram)?\b|one[\s-]?line(?:\s+diagram)?|single[\s-]?line/i;
 const DETAIL_RE = /\b(?:electrical\s+)?(?:site\s+)?plan\s+details\b|\bsite\s+plan\s+details\b/i;
 const SPEC_RE = /specification|general\s+notes|electrical\s+notes|abbreviations/i;

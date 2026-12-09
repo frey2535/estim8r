@@ -727,7 +727,7 @@ export function parseConduitCallout(text) {
 export function conduitRunLabel(mark) {
   const runs = Number(mark?.parallelRuns) || 1;
   const hrs = Number(mark?.homerunCount) || 0;
-  const bits = [mark?.routeEvidence === "proximity-only" ? "INFERRED — VERIFY CIRCUIT" : `R${mark?.runNumber || ""}`];
+  const bits = [mark?.routeVerified === false ? "INFERRED — VERIFY CIRCUIT" : `R${mark?.runNumber || ""}`];
   if (runs > 1) bits.push(`${runs} runs`);
   else if (hrs) bits.push(`${hrs} HR`);
   if (mark?.conduitSize) bits.push(mark.conduitSize);

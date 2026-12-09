@@ -3,7 +3,7 @@ import { classifyAiEvidence } from "./takeoffQuality.js";
 export const REVIEW_VISUAL_THRESHOLD = 0.72;
 export const ACCEPT_VISUAL_THRESHOLD = 0.9;
 
-const CIRCUIT_TAG_RE = /^(?:LN|LP|PP|RP|H|L|EM)\d{1,2}$|^P\d{2}$/i;
+const CIRCUIT_TAG_RE = /^(?:(?:LN|LP|PP|RP|H|L|EM)\d{1,2}(?:[-/]\d{1,3}(?:\s*[,/]\s*\d{1,3})*)?|P\d{2})$/i;
 
 /**
  * @param {any} geometry

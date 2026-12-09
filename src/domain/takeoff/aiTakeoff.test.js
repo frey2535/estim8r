@@ -95,6 +95,8 @@ assert(Number.isFinite(planned.sheetDiagnostics[0].vectorPaths), "sheet diagnost
 assert(planned.marks.filter((mark) => mark.tool === "conduit").every((mark) => mark.homerunCount <= 3), "AI conduits stay within the cap");
 assert(planned.marks.some((mark) => mark.tool === "conduit" && mark.conduitSize === '3/4"'), "AI conduit keeps the selected size");
 assert(planned.marks.filter((mark) => mark.tool === "conduit").every((mark) => (mark.points || []).length >= 2), "AI draws conduit lines");
+assert(planned.marks.filter((mark) => mark.tool === "conduit").every((mark) => mark.routeVerified === false && mark.requiresReview === true), "proximity-generated circuit paths are never claimed as verified printed wiring");
+assert(planned.marks.filter((mark) => mark.tool === "conduit").every((mark) => mark.runLabel?.startsWith("INFERRED — VERIFY CIRCUIT")), "unverified route labels clearly disclose inference");
 
 assert(matchTradeSymbol("2'x4'", electrical.symbols)?.id === "2x4", "2'x4' counts as a 2x4 fixture");
 assert(matchTradeSymbol("2×4", electrical.symbols)?.id === "2x4", "2×4 counts as a 2x4 fixture");

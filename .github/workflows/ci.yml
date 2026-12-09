@@ -47,6 +47,8 @@ jobs:
         run: node src/lib/sheetViewport.test.js
       - name: Interactive PDF object and circuit path recognition
         run: node src/domain/takeoff/interactiveSheet.test.js
+      - name: Scanned PDF OCR text geometry
+        run: node src/domain/takeoff/ocrText.test.js
       - name: AI detection record and count eligibility
         run: node src/domain/takeoff/detectionRecord.test.js
       - name: 121 Madison 85-page sheet index and discipline regression

@@ -727,7 +727,7 @@ export function parseConduitCallout(text) {
 export function conduitRunLabel(mark) {
   const runs = Number(mark?.parallelRuns) || 1;
   const hrs = Number(mark?.homerunCount) || 0;
-  const bits = [`R${mark?.runNumber || ""}`];
+  const bits = [mark?.routeEvidence === "proximity-only" ? "INFERRED — VERIFY CIRCUIT" : `R${mark?.runNumber || ""}`];
   if (runs > 1) bits.push(`${runs} runs`);
   else if (hrs) bits.push(`${hrs} HR`);
   if (mark?.conduitSize) bits.push(mark.conduitSize);
@@ -803,6 +803,12 @@ function applyConduitCallouts(conduits, callouts, anchors, startNumber, trade, c
       trade,
       type: "route",
       tool: "conduit",
+      // The printed callout provides conduit metadata, not the full physical
+      // route geometry. The connecting segment remains an inferred aid.
+      routeEvidence: "callout-anchor-inference",
+      routeVerified: false,
+      requiresReview: true,
+      reviewReason: "route-geometry-not-traced",
       sheet: callout.sheet,
       points,
       runNumber: runNumber + 1,
@@ -1985,6 +1991,12 @@ export function buildAiMarks({
       trade,
       type: "route",
       tool: "conduit",
+      // This is a proximity-based grouping for estimating, not a traced
+      // printed branch-circuit path. Never present it as verified wiring.
+      routeEvidence: "proximity-only",
+      routeVerified: false,
+      requiresReview: true,
+      reviewReason: "not-traced-from-print",
       sheet: (group.anchor || group.devices[0]).sheet,
       points,
       runNumber: index + 1,

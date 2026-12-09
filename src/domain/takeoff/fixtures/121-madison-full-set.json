@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "name": "121 Madison Street Full Set",
+  "sourceFile": "121 Madison Street Full Set.pdf",
+  "pdfPages": 85,
+  "sourceKind": "user-provided image-only rasterized PDF (Microsoft Print to PDF)",
+  "limitation": "The uploaded PDF is image-only: no extractable text layer. Sheet IDs and titles below were transcribed from the rendered sheet title blocks and must be confirmed by the parser/OCR on the original uploaded file.",
+  "sheets": [
+    {
+      "pdfPage": 2,
+      "sheetId": "C0.0",
+      "title": "Cover Sheet",
+      "discipline": "civil",
+      "kind": "cover"
+    },
+    {
+      "pdfPage": 3,
+      "sheetId": "C1.0",
+      "title": "Survey / Existing Conditions",
+      "discipline": "civil",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 7,
+      "sheetId": "C3.0",
+      "title": "Erosion and Sediment Control Plan",
+      "discipline": "civil",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 20,
+      "sheetId": "L1.0",
+      "title": "Tree Inventory and Removal",
+      "discipline": "landscape",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 23,
+      "sheetId": "A1.1",
+      "title": "Site Plan",
+      "discipline": "architectural",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 26,
+      "sheetId": "A2.1",
+      "title": "First Floor Plan",
+      "discipline": "architectural",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 48,
+      "sheetId": "A7.1",
+      "title": "Finish Specifications",
+      "discipline": "architectural",
+      "kind": "spec"
+    },
+    {
+      "pdfPage": 49,
+      "sheetId": "S1.0",
+      "title": "General Structural Notes",
+      "discipline": "structural",
+      "kind": "spec"
+    },
+    {
+      "pdfPage": 58,
+      "sheetId": "S2.0",
+      "title": "Foundation Plan",
+      "discipline": "structural",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 61,
+      "sheetId": "S3.0",
+      "title": "Second Floor Framing Plan",
+      "discipline": "structural",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 70,
+      "sheetId": "MEP1",
+      "title": "MEP Site Plan",
+      "discipline": "mechanical",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 69,
+      "sheetId": "M1.1",
+      "title": "First Floor Mechanical Plan",
+      "discipline": "mechanical",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 70,
+      "sheetId": "M1.2",
+      "title": "Second Floor Mechanical Plan",
+      "discipline": "mechanical",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 71,
+      "sheetId": "M1.3",
+      "title": "Roof Mechanical Plan",
+      "discipline": "mechanical",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 75,
+      "sheetId": "E1.1",
+      "title": "First Floor Lighting Plan",
+      "discipline": "electrical",
+      "kind": "drawing",
+      "planType": "lighting"
+    },
+    {
+      "pdfPage": 76,
+      "sheetId": "E1.2",
+      "title": "Second Floor Lighting Plan",
+      "discipline": "electrical",
+      "kind": "drawing",
+      "planType": "lighting"
+    },
+    {
+      "pdfPage": 77,
+      "sheetId": "E2.1",
+      "title": "First Floor Power Plan",
+      "discipline": "electrical",
+      "kind": "drawing",
+      "planType": "power"
+    },
+    {
+      "pdfPage": 78,
+      "sheetId": "E2.2",
+      "title": "Second Floor Power Plan",
+      "discipline": "electrical",
+      "kind": "drawing",
+      "planType": "power"
+    },
+    {
+      "pdfPage": 79,
+      "sheetId": "E2.3",
+      "title": "Roof Power Plan",
+      "discipline": "electrical",
+      "kind": "drawing",
+      "planType": "power"
+    },
+    {
+      "pdfPage": 80,
+      "sheetId": "E3.1",
+      "title": "Electrical Riser",
+      "discipline": "electrical",
+      "kind": "oneline"
+    },
+    {
+      "pdfPage": 81,
+      "sheetId": "E3.2",
+      "title": "Electrical Schedules",
+      "discipline": "electrical",
+      "kind": "equipment-schedule"
+    },
+    {
+      "pdfPage": 82,
+      "sheetId": "E4.1",
+      "title": "Electrical Specifications",
+      "discipline": "electrical",
+      "kind": "spec"
+    },
+    {
+      "pdfPage": 83,
+      "sheetId": "P1.1",
+      "title": "First Floor Plumbing Plan",
+      "discipline": "plumbing",
+      "kind": "drawing"
+    },
+    {
+      "pdfPage": 84,
+      "sheetId": "P2.1",
+      "title": "Plumbing Schedules",
+      "discipline": "plumbing",
+      "kind": "equipment-schedule"
+    }
+  ]
+}

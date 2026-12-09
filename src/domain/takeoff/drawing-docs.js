@@ -3,11 +3,11 @@ import { electricalSheetLooksLikePlan, findSheetId, tradeFromSheetId } from "./s
 const LEGEND_RE = /electrical\s+legend|lighting\s+legend|symbol\s+legend|\blegend\b|abbreviation/i;
 const LIGHTING_SCHED_RE = /lighting\s+fixture\s+schedule|fixture\s+schedule|luminaire\s+schedule|lighting\s+schedule/i;
 const DEVICE_SCHED_RE = /device\s+schedule|receptacle\s+schedule|switch\s+schedule/i;
-const EQUIP_SCHED_RE = /equipment\s+schedule|mechanical\s+equipment|panel\s+schedule/i;
-const ONELINE_RE = /\briser\s+diagram\b|one[\s-]?line(?:\s+diagram)?|single[\s-]?line/i;
+const EQUIP_SCHED_RE = /(?:electrical|equipment|panel)\s+schedules?\b|mechanical\s+equipment/i;
+const ONELINE_RE = /\b(?:electrical\s+)?riser(?:\s+diagram)?\b|one[\s-]?line(?:\s+diagram)?|single[\s-]?line/i;
 const DETAIL_RE = /\b(?:electrical\s+)?(?:site\s+)?plan\s+details\b|\bsite\s+plan\s+details\b/i;
 const SPEC_RE = /specification|general\s+notes|electrical\s+notes|abbreviations/i;
-const PLAN_TITLE_RE = /\b(?:electrical\s+)?(?:lighting|power|receptacle|branch\s+power|floor)\s+plans?\b|\belectrical\s+(?:lighting|power)\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
+const PLAN_TITLE_RE = /\b(?:electrical\s+)?(?:lighting|power|receptacle|branch\s+power|floor)\s+plans?\b|\broof\s+power\b|\belectrical\s+(?:lighting|power)\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
 const INDEX_RE = /\bdrawing\s+index\b|\bsheet\s+index\b|\bindex\s+of\s+drawings\b|\bthese\s+drawings\s+reflect\b/i;
 const COVER_SHEET_RE = /\bcover\s*(?:sheet|\/)|^\s*cover\b|\bproject\s+cover\b|\btitle\s*sheet\b/i;
 const COVERPLATE_RE = /\bcover\s*plates?\b/i;
@@ -69,7 +69,7 @@ export function printedScaleCalibration(page) {
 
 const STRONG_LEGEND_TITLE_RE = /\belectrical\s+(?:symbol\s+)?legend(?:\s*(?:and|&)\s*schedules?)?\b|\belectrical\s+legend\s+and\s+schedules\b|\bgeneral\s+notes\s*(?:&|and)\s*legends?\b/i;
 const LIGHTING_PLAN_TITLE_RE = /\b(?:electrical\s+)?lighting(?:\s+floor)?\s+plans?\b|\bfloor\s+lighting\s+plans?\b/i;
-const POWER_PLAN_TITLE_RE = /\b(?:electrical\s+)?power(?:\s+floor)?\s+plans?\b|\bbranch\s+power\s+plans?\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
+const POWER_PLAN_TITLE_RE = /\broof\s+power\b|\b(?:electrical\s+)?power(?:\s+floor)?\s+plans?\b|\bbranch\s+power\s+plans?\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
 
 /**
  * @param {any} text

@@ -417,7 +417,7 @@ export async function extractPdfPage(pdf, pageNumber) {
     y: viewport.height - (item.transform?.[5] ?? 0),
     w: item.width || 0,
   })).filter((item) => item.str.trim());
-  return { items, viewport };
+  return { items, viewport, page };
 }
 
 export async function extractPdfPageItems(pdf, pageNumber) {
@@ -436,13 +436,48 @@ export async function readDrawingDocuments(fileBytes) {
   const scheduleItems = [];
   const notes = [];
   const titleParts = [];
+  let ocrWorker = null;
+  let createWorker = null;
 
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    const { items, viewport } = await extractPdfPage(pdf, pageNumber);
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    const extracted = await extractPdfPage(pdf, pageNumber);
+    let { items, viewport, page } = extracted;
+    let ocrUsed = false;
+    // Scanned/print-to-PDF sheets have no text layer. Automatically OCR these
+    // pages so sheet titles, legends, schedules and notes enter the same
+    // downstream classification pipeline as searchable PDFs.
+    if (items.length < 3 || items.map((item) => item.str).join(" ").trim().length < 12) {
+      try {
+        if (!createWorker) {
+          const tesseract = await import("tesseract.js");
+          createWorker = tesseract.createWorker;
+          ocrWorker = await createWorker("eng");
+        }
+        const renderScale = 2;
+        const renderViewport = page.getViewport({ scale: renderScale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.ceil(renderViewport.width));
+        canvas.height = Math.max(1, Math.ceil(renderViewport.height));
+        const context = canvas.getContext("2d", { alpha: false });
+        if (context) {
+          await page.render({ canvasContext: context, viewport: renderViewport }).promise;
+          const { ocrWordsToPdfItems } = await import("./ocrText.js");
+          const result = await ocrWorker.recognize(canvas);
+          const words = result?.data?.words || [];
+          items = ocrWordsToPdfItems(words, renderScale);
+          ocrUsed = items.length > 0;
+        }
+        canvas.width = 1;
+        canvas.height = 1;
+      } catch (error) {
+        notes.push(`Sheet ${pageNumber} OCR could not complete: ${error?.message || "unknown OCR error"}.`);
+      }
+    }
     const rows = clusterTextRows(items);
     const text = rows.map((row) => row.text).join("\n");
     const kind = classifyPageItems(items, viewport);
-    pages.push({ page: pageNumber, kind, textLength: text.length, text, widthPt: viewport.width, heightPt: viewport.height, printedScale: parsePrintedScale(text) });
+    pages.push({ page: pageNumber, kind, textLength: text.length, text, widthPt: viewport.width, heightPt: viewport.height, printedScale: parsePrintedScale(text), ocrUsed });
     const titleRows = titleBlockRowsFromItems(items, viewport);
     const titleText = titleRows.join("\n");
     if (pageNumber <= 3 || /title\s+sheet|cover\s+sheet/i.test(text) || /title\s+sheet|cover\s+sheet/i.test(titleText)) {
@@ -461,6 +496,9 @@ export async function readDrawingDocuments(fileBytes) {
         symbols.push(...parseLegendRows(rows).map((item) => ({ ...item, page: pageNumber })));
       }
     }
+    }
+  } finally {
+    await ocrWorker?.terminate?.();
   }
 
   return {

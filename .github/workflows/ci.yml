@@ -47,6 +47,8 @@ jobs:
         run: node src/lib/sheetViewport.test.js
       - name: Interactive PDF object and circuit path recognition
         run: node src/domain/takeoff/interactiveSheet.test.js
+      - name: AI takeoff route provenance and grouping
+        run: node src/domain/takeoff/aiTakeoff.test.js
       - name: AI detection record and count eligibility
         run: node src/domain/takeoff/detectionRecord.test.js
       - name: Symbol interior fill and perimeter

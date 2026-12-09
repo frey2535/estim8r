@@ -107,5 +107,10 @@ const circuit = nearbyCircuitTag({ text: "GFI", x: 10, y: 20 }, [
   { text: "ROOM", x: 11, y: 20 },
 ]);
 assert(circuit?.text === "LP3", "nearby circuit tags are associated, not used as the marker origin");
+const fullCircuit = nearbyCircuitTag({ text: "GFI", x: 10, y: 20 }, [
+  { text: "LN1-53,37", x: 10.4, y: 20.2 },
+  { text: "ROOM", x: 11, y: 20 },
+]);
+assert(fullCircuit?.text === "LN1-53,37", "full printed circuit and breaker lists remain attached to the device");
 
 if (!process.exitCode) console.log("detection record checks passed");

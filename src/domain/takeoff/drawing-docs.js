@@ -3,11 +3,11 @@ import { electricalSheetLooksLikePlan, findSheetId, tradeFromSheetId } from "./s
 const LEGEND_RE = /electrical\s+legend|lighting\s+legend|symbol\s+legend|\blegend\b|abbreviation/i;
 const LIGHTING_SCHED_RE = /lighting\s+fixture\s+schedule|fixture\s+schedule|luminaire\s+schedule|lighting\s+schedule/i;
 const DEVICE_SCHED_RE = /device\s+schedule|receptacle\s+schedule|switch\s+schedule/i;
-const EQUIP_SCHED_RE = /equipment\s+schedule|mechanical\s+equipment|panel\s+schedule/i;
-const ONELINE_RE = /\briser\s+diagram\b|one[\s-]?line(?:\s+diagram)?|single[\s-]?line/i;
+const EQUIP_SCHED_RE = /(?:electrical|equipment|panel)\s+schedules?\b|mechanical\s+equipment/i;
+const ONELINE_RE = /\b(?:electrical\s+)?riser(?:\s+diagram)?\b|one[\s-]?line(?:\s+diagram)?|single[\s-]?line/i;
 const DETAIL_RE = /\b(?:electrical\s+)?(?:site\s+)?plan\s+details\b|\bsite\s+plan\s+details\b/i;
 const SPEC_RE = /specification|general\s+notes|electrical\s+notes|abbreviations/i;
-const PLAN_TITLE_RE = /\b(?:electrical\s+)?(?:lighting|power|receptacle|branch\s+power|floor)\s+plans?\b|\belectrical\s+(?:lighting|power)\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
+const PLAN_TITLE_RE = /\b(?:electrical\s+)?(?:lighting|power|receptacle|branch\s+power|floor)\s+plans?\b|\broof\s+power\b|\belectrical\s+(?:lighting|power)\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
 const INDEX_RE = /\bdrawing\s+index\b|\bsheet\s+index\b|\bindex\s+of\s+drawings\b|\bthese\s+drawings\s+reflect\b/i;
 const COVER_SHEET_RE = /\bcover\s*(?:sheet|\/)|^\s*cover\b|\bproject\s+cover\b|\btitle\s*sheet\b/i;
 const COVERPLATE_RE = /\bcover\s*plates?\b/i;
@@ -69,7 +69,7 @@ export function printedScaleCalibration(page) {
 
 const STRONG_LEGEND_TITLE_RE = /\belectrical\s+(?:symbol\s+)?legend(?:\s*(?:and|&)\s*schedules?)?\b|\belectrical\s+legend\s+and\s+schedules\b|\bgeneral\s+notes\s*(?:&|and)\s*legends?\b/i;
 const LIGHTING_PLAN_TITLE_RE = /\b(?:electrical\s+)?lighting(?:\s+floor)?\s+plans?\b|\bfloor\s+lighting\s+plans?\b/i;
-const POWER_PLAN_TITLE_RE = /\b(?:electrical\s+)?power(?:\s+floor)?\s+plans?\b|\bbranch\s+power\s+plans?\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
+const POWER_PLAN_TITLE_RE = /\broof\s+power\b|\b(?:electrical\s+)?power(?:\s+floor)?\s+plans?\b|\bbranch\s+power\s+plans?\b|\bpower\s*(?:&|and)\s*systems?\s+plans?\b/i;
 
 /**
  * @param {any} text
@@ -417,7 +417,7 @@ export async function extractPdfPage(pdf, pageNumber) {
     y: viewport.height - (item.transform?.[5] ?? 0),
     w: item.width || 0,
   })).filter((item) => item.str.trim());
-  return { items, viewport };
+  return { items, viewport, page };
 }
 
 export async function extractPdfPageItems(pdf, pageNumber) {
@@ -436,13 +436,48 @@ export async function readDrawingDocuments(fileBytes) {
   const scheduleItems = [];
   const notes = [];
   const titleParts = [];
+  let ocrWorker = null;
+  let createWorker = null;
 
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    const { items, viewport } = await extractPdfPage(pdf, pageNumber);
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    const extracted = await extractPdfPage(pdf, pageNumber);
+    let { items, viewport, page } = extracted;
+    let ocrUsed = false;
+    // Scanned/print-to-PDF sheets have no text layer. Automatically OCR these
+    // pages so sheet titles, legends, schedules and notes enter the same
+    // downstream classification pipeline as searchable PDFs.
+    if (items.length < 3 || items.map((item) => item.str).join(" ").trim().length < 12) {
+      try {
+        if (!createWorker) {
+          const tesseract = await import("tesseract.js");
+          createWorker = tesseract.createWorker;
+          ocrWorker = await createWorker("eng");
+        }
+        const renderScale = 2;
+        const renderViewport = page.getViewport({ scale: renderScale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.ceil(renderViewport.width));
+        canvas.height = Math.max(1, Math.ceil(renderViewport.height));
+        const context = canvas.getContext("2d", { alpha: false });
+        if (context) {
+          await page.render({ canvasContext: context, viewport: renderViewport }).promise;
+          const { ocrWordsToPdfItems } = await import("./ocrText.js");
+          const result = await ocrWorker.recognize(canvas);
+          const words = result?.data?.words || [];
+          items = ocrWordsToPdfItems(words, renderScale);
+          ocrUsed = items.length > 0;
+        }
+        canvas.width = 1;
+        canvas.height = 1;
+      } catch (error) {
+        notes.push(`Sheet ${pageNumber} OCR could not complete: ${error?.message || "unknown OCR error"}.`);
+      }
+    }
     const rows = clusterTextRows(items);
     const text = rows.map((row) => row.text).join("\n");
     const kind = classifyPageItems(items, viewport);
-    pages.push({ page: pageNumber, kind, textLength: text.length, text, widthPt: viewport.width, heightPt: viewport.height, printedScale: parsePrintedScale(text) });
+    pages.push({ page: pageNumber, kind, textLength: text.length, text, widthPt: viewport.width, heightPt: viewport.height, printedScale: parsePrintedScale(text), ocrUsed });
     const titleRows = titleBlockRowsFromItems(items, viewport);
     const titleText = titleRows.join("\n");
     if (pageNumber <= 3 || /title\s+sheet|cover\s+sheet/i.test(text) || /title\s+sheet|cover\s+sheet/i.test(titleText)) {
@@ -461,6 +496,9 @@ export async function readDrawingDocuments(fileBytes) {
         symbols.push(...parseLegendRows(rows).map((item) => ({ ...item, page: pageNumber })));
       }
     }
+    }
+  } finally {
+    await ocrWorker?.terminate?.();
   }
 
   return {

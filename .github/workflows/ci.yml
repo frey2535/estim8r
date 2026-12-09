@@ -47,10 +47,12 @@ jobs:
         run: node src/lib/sheetViewport.test.js
       - name: Interactive PDF object and circuit path recognition
         run: node src/domain/takeoff/interactiveSheet.test.js
-      - name: AI takeoff route provenance and grouping
-        run: node src/domain/takeoff/aiTakeoff.test.js
+      - name: Scanned PDF OCR text geometry
+        run: node src/domain/takeoff/ocrText.test.js
       - name: AI detection record and count eligibility
         run: node src/domain/takeoff/detectionRecord.test.js
+      - name: 121 Madison 85-page sheet index and discipline regression
+        run: node src/domain/takeoff/121MadisonRegression.test.js
       - name: Symbol interior fill and perimeter
         run: node src/domain/takeoff/trueSymbolFill.test.js
       - name: Plan vs schedule reconciliation

@@ -18,7 +18,8 @@ export async function readAiPages(fileBytes, options = {}) {
   const pdf = await getPdfDocument(fileBytes);
   const pages = [];
   let ocrWorker = null;
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
     onProgress?.(pageNumber, pdf.numPages);
     const page = await pdf.getPage(pageNumber);
     const viewport = page.getViewport({ scale: 1 });
@@ -101,7 +102,9 @@ export async function readAiPages(fileBytes, options = {}) {
     }
     pages.push(recorded);
     await yieldToUi();
+    }
+  } finally {
+    await ocrWorker?.terminate?.();
   }
-  await ocrWorker?.terminate?.();
   return pages;
 }

@@ -31,6 +31,7 @@ import {
 } from "@/domain/estimate/projectDocuments";
 import { titleBlockForMarkup } from "@/domain/estimate/fromDrawings";
 import { estimatePdfBlob } from "@/domain/estimate/estimatePdf";
+import { listEstimatePhotos, syncEstimatePhotos } from "@/domain/estimate/estimatePhotos";
 import { readCompanyBranding } from "@/domain/estimate/branding";
 
 function promptKey(projectName) {
@@ -140,6 +141,9 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
       })
       : null;
     const customerPdf = estimatePdfBlob(current, readCompanyBranding());
+    // Sync first so Buildr receives the actual stored image/file bytes, not browser shortcuts or local URLs.
+    await syncEstimatePhotos(current.id);
+    const estimatePhotos = await listEstimatePhotos(current.id);
     const result = await saveBuildrProjectDocuments({
       email: user?.email,
       companyId: readLinkedBuildrCompanyId(user),
@@ -151,6 +155,7 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
       markupPages,
       estimatePdf: customerPdf.blob,
       estimatePdfFileName: customerPdf.fileName,
+      estimatePhotos,
       estim8rEstimateId: current.id,
       buildrProjectId: current.buildrSync?.projectId || estimate?.buildrSync?.projectId || null,
       buildrInvoiceId: current.buildrSync?.invoiceId || estimate?.buildrSync?.invoiceId || null,

@@ -19,8 +19,8 @@ function boundsToCandidate(minX, minY, maxX, maxY, width, height) {
 export function rasterExtractScale(width, height, options = {}) {
   const w = Math.max(1, Number(width) || 1);
   const h = Math.max(1, Number(height) || 1);
+  const coarse = options.coarsePointer === true || (typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches));
   const budget = coarse ? 2_200_000 : 4_500_000;
-  const requested = Number(options.scale) > 0 ? Number(options.scale) : 1.35;
   return Math.min(requested, Math.sqrt(budget / (w * h)));
 }
 

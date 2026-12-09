@@ -4,6 +4,7 @@ import { classifySheetDiscipline, findSheetId, parseSheetId } from "./sheetDisci
 import { getPdfDocument } from "@/lib/pdf-document";
 import { persistableAiPages, shouldExtractRaster } from "./aiPageBudget.js";
 import { extractRasterSymbolCandidates, hydrateRasterPaths } from "./rasterSymbols";
+import { ocrWordsToPdfItems } from "./ocrText.js";
 
 export { persistableAiPages, shouldExtractRaster };
 
@@ -16,11 +17,50 @@ export async function readAiPages(fileBytes, options = {}) {
   const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
   const pdf = await getPdfDocument(fileBytes);
   const pages = [];
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+  let ocrWorker = null;
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
     onProgress?.(pageNumber, pdf.numPages);
     const page = await pdf.getPage(pageNumber);
     const viewport = page.getViewport({ scale: 1 });
-    const items = await extractPdfPageItems(pdf, pageNumber);
+    let items = await extractPdfPageItems(pdf, pageNumber);
+    let ocrUsed = false;
+    let ocrConfidence = null;
+    let ocrError = "";
+    // The AI takeoff pipeline must use the same scanned-page OCR evidence as
+    // document indexing. Without this, image-only plans are rasterized for
+    // geometry but their sheet IDs, legend tags and circuit labels stay empty.
+    if (items.length < 3 || items.map((item) => item.str).join(" ").trim().length < 12) {
+      try {
+        if (!ocrWorker) {
+          const { createWorker } = await import("tesseract.js");
+          ocrWorker = await createWorker("eng");
+        }
+        const renderScale = 2;
+        const renderViewport = page.getViewport({ scale: renderScale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.ceil(renderViewport.width));
+        canvas.height = Math.max(1, Math.ceil(renderViewport.height));
+        const context = canvas.getContext("2d", { alpha: false });
+        if (context) {
+          await page.render({ canvasContext: context, viewport: renderViewport }).promise;
+          const result = await ocrWorker.recognize(canvas);
+          const words = result?.data?.words || [];
+          items = ocrWordsToPdfItems(words, renderScale);
+          const confidences = words.map((word) => Number(word?.confidence)).filter(Number.isFinite);
+          ocrConfidence = confidences.length
+            ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length
+            : null;
+          ocrUsed = items.length > 0;
+        }
+        canvas.width = 1;
+        canvas.height = 1;
+      } catch (error) {
+        // A page OCR failure must not abort takeoff of the rest of the set.
+        ocrError = String(error?.message || "OCR failed");
+        options.onPageOcrError?.({ page: pageNumber, error });
+      }
+    }
     const tokens = items.map((item) => ({
       text: item.str.trim(),
       x: viewport.width ? (item.x / viewport.width) * 100 : 0,
@@ -46,6 +86,10 @@ export async function readAiPages(fileBytes, options = {}) {
       sheetGeometry,
       pdfPage: page,
       rasterPaths: [],
+      ocrUsed,
+      ocrConfidence,
+      ocrTokenCount: ocrUsed ? tokens.length : 0,
+      ocrError,
     };
     // Raster blobs stay on rasterPaths. Merging them into paths made the
     // geometry-first scan O(paths × legend × prototypes) hang on real CAD PDFs.
@@ -61,6 +105,9 @@ export async function readAiPages(fileBytes, options = {}) {
     }
     pages.push(recorded);
     await yieldToUi();
+    }
+  } finally {
+    await ocrWorker?.terminate?.();
   }
   return pages;
 }

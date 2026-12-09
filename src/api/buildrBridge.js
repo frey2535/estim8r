@@ -269,6 +269,7 @@ export async function saveBuildrProjectDocuments({
   markupPages,
   estimatePdf,
   estimatePdfFileName,
+  estimatePhotos = [],
   estim8rEstimateId,
   buildrProjectId,
   buildrInvoiceId,
@@ -312,6 +313,13 @@ export async function saveBuildrProjectDocuments({
       estimatePdf,
       estimatePdfFileName || `${projectName || "estimate"}-customer-estimate.pdf`,
     );
+  }
+  const transferablePhotos = (estimatePhotos || []).filter((photo) => photo?.file?.size > 0);
+  if (transferablePhotos.length > 30) throw new Error("Buildr transfer is limited to 30 estimate attachments per save.");
+  for (const [index, photo] of transferablePhotos.entries()) {
+    if (photo.file.size > 15 * 1024 * 1024) throw new Error(`Attachment ${photo.name || index + 1} exceeds the 15 MB transfer limit.`);
+    const safeName = String(photo.name || `estimate-photo-${index + 1}`).replace(/[\\/\\\\]/g, "-");
+    form.append(`estimatePhoto_${index + 1}`, photo.file, safeName);
   }
   if (drawingFile) {
     form.append("drawing", drawingFile, drawingFile.name || `${projectName || "drawing"}.pdf`);

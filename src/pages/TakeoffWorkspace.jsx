@@ -1610,6 +1610,7 @@ export default function TakeoffWorkspace() {
         rasterCandidates: scannedPages.reduce((sum, page) => sum + (page.rasterPaths?.length || 0), 0),
         legendEntries: scanDictionary?.entries?.length || 0,
         ocrPages: ocrPages.length,
+        ocrFailedPages: pages.filter((page) => page.ocrError).length,
         ocrTokens: ocrPages.reduce((sum, page) => sum + (page.ocrTokenCount || 0), 0),
         meanOcrConfidence: ocrConfidenceValues.length
           ? Math.round(ocrConfidenceValues.reduce((sum, value) => sum + value, 0) / ocrConfidenceValues.length)
@@ -1654,13 +1655,13 @@ export default function TakeoffWorkspace() {
               : d.legendEntries === 0
                 ? "No usable legend entries were recognized."
                 : "Symbol matching returned zero counted devices.";
-          setStatus(`AI found 0 devices. ${reason} Diagnostic: ${d.scannedPages}/${d.totalPages} sheets scanned; ${d.textTokens} text tokens; ${d.vectorPaths} vector paths; ${d.rasterCandidates} raster candidates; ${d.legendEntries} legend entries; ${d.ocrPages} OCR pages; ${d.ocrTokens} OCR words${d.meanOcrConfidence == null ? "" : `; ${d.meanOcrConfidence}% mean OCR confidence`}. Please share this diagnostic when reporting the failure.`);
+          setStatus(`AI found 0 devices. ${reason} Diagnostic: ${d.scannedPages}/${d.totalPages} sheets scanned; ${d.textTokens} text tokens; ${d.vectorPaths} vector paths; ${d.rasterCandidates} raster candidates; ${d.legendEntries} legend entries; ${d.ocrPages} OCR pages; ${d.ocrFailedPages} OCR failures; ${d.ocrTokens} OCR words${d.meanOcrConfidence == null ? "" : `; ${d.meanOcrConfidence}% mean OCR confidence`}. Please share this diagnostic when reporting the failure.`);
         } else {
         setStatus(
           `${planned.summary || `AI marked ${devices} devices and ${conduits} conduit runs.`} `
           + `${planned.searchManifest?.totalSymbols ? `Searched ${planned.searchManifest.totalSymbols} legend symbol targets across ${planned.searchManifest.sheetCount} applicable sheet${planned.searchManifest.sheetCount === 1 ? "" : "s"}. ` : ""}`
           + `${planned.reconciliationNote || ""} `
-          + (scanDiagnostics.ocrPages ? ` OCR read ${scanDiagnostics.ocrTokens} words across ${scanDiagnostics.ocrPages} pages${scanDiagnostics.meanOcrConfidence == null ? "" : ` (${scanDiagnostics.meanOcrConfidence}% mean confidence)`}.` : "")
+          + (scanDiagnostics.ocrPages ? ` OCR read ${scanDiagnostics.ocrTokens} words across ${scanDiagnostics.ocrPages} pages (${scanDiagnostics.ocrFailedPages} OCR failures)${scanDiagnostics.meanOcrConfidence == null ? "" : ` (${scanDiagnostics.meanOcrConfidence}% mean confidence)`}.` : "")
           + `Verify the colored marks on the sheet.`
           + (quote.rows.length ? ` Supply quote ready (${quote.totals.quantity} plan devices).` : ""),
         );

@@ -84,28 +84,28 @@
       "kind": "drawing"
     },
     {
-      "pdfPage": 71,
+      "pdfPage": 69,
       "sheetId": "M1.1",
       "title": "First Floor Mechanical Plan",
       "discipline": "mechanical",
       "kind": "drawing"
     },
     {
-      "pdfPage": 72,
+      "pdfPage": 70,
       "sheetId": "M1.2",
       "title": "Second Floor Mechanical Plan",
       "discipline": "mechanical",
       "kind": "drawing"
     },
     {
-      "pdfPage": 73,
+      "pdfPage": 71,
       "sheetId": "M1.3",
       "title": "Roof Mechanical Plan",
       "discipline": "mechanical",
       "kind": "drawing"
     },
     {
-      "pdfPage": 76,
+      "pdfPage": 75,
       "sheetId": "E1.1",
       "title": "First Floor Lighting Plan",
       "discipline": "electrical",
@@ -113,7 +113,7 @@
       "planType": "lighting"
     },
     {
-      "pdfPage": 77,
+      "pdfPage": 76,
       "sheetId": "E1.2",
       "title": "Second Floor Lighting Plan",
       "discipline": "electrical",
@@ -121,7 +121,7 @@
       "planType": "lighting"
     },
     {
-      "pdfPage": 78,
+      "pdfPage": 77,
       "sheetId": "E2.1",
       "title": "First Floor Power Plan",
       "discipline": "electrical",
@@ -129,7 +129,7 @@
       "planType": "power"
     },
     {
-      "pdfPage": 79,
+      "pdfPage": 78,
       "sheetId": "E2.2",
       "title": "Second Floor Power Plan",
       "discipline": "electrical",
@@ -137,7 +137,7 @@
       "planType": "power"
     },
     {
-      "pdfPage": 80,
+      "pdfPage": 79,
       "sheetId": "E2.3",
       "title": "Roof Power Plan",
       "discipline": "electrical",
@@ -146,36 +146,36 @@
     },
     {
       "pdfPage": 81,
-      "sheetId": "E3.1",
+      "sheetId": "ES.1",
       "title": "Electrical Riser",
       "discipline": "electrical",
       "kind": "oneline"
     },
     {
       "pdfPage": 82,
-      "sheetId": "E3.2",
+      "sheetId": "ES.2",
       "title": "Electrical Schedules",
       "discipline": "electrical",
       "kind": "equipment-schedule"
     },
     {
-      "pdfPage": 83,
+      "pdfPage": 82,
       "sheetId": "E4.1",
       "title": "Electrical Specifications",
       "discipline": "electrical",
       "kind": "spec"
     },
     {
-      "pdfPage": 84,
+      "pdfPage": 83,
       "sheetId": "P1.1",
       "title": "First Floor Plumbing Plan",
       "discipline": "plumbing",
       "kind": "drawing"
     },
     {
-      "pdfPage": 85,
+      "pdfPage": 84,
       "sheetId": "P2.1",
-      "title": "Plumbing Schedules and Details",
+      "title": "Plumbing Schedules",
       "discipline": "plumbing",
       "kind": "equipment-schedule"
     }

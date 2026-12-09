@@ -145,15 +145,15 @@
       "planType": "power"
     },
     {
-      "pdfPage": 81,
-      "sheetId": "ES.1",
+      "pdfPage": 80,
+      "sheetId": "E3.1",
       "title": "Electrical Riser",
       "discipline": "electrical",
       "kind": "oneline"
     },
     {
-      "pdfPage": 82,
-      "sheetId": "ES.2",
+      "pdfPage": 81,
+      "sheetId": "E3.2",
       "title": "Electrical Schedules",
       "discipline": "electrical",
       "kind": "equipment-schedule"

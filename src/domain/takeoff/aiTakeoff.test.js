@@ -30,6 +30,9 @@ assert(matchTradeSymbol("GFI", electrical.symbols)?.id === "gfci", "gfci matches
 const legendOnly = { entries: [{ code: "GFI", symbol: electrical.symbols.find((item) => item.id === "gfci") }] };
 assert(legendEntryForPrintedToken({ text: "GFI" }, legendOnly)?.code === "GFI", "printed code is resolved from extracted project legend");
 assert(legendEntryForPrintedToken({ text: "FACP" }, legendOnly) === null, "catalog-only symbols absent from the project legend are not eligible for counting");
+const equipmentLegend = { entries: [{ code: "EF", symbol: electrical.symbols.find((item) => item.id === "ef") || electrical.symbols[0] }] };
+assert(legendEntryForPrintedToken({ text: "EF1" }, equipmentLegend)?.code === "EF", "numbered exhaust-fan tags resolve to their legend family");
+assert(legendEntryForPrintedToken({ text: "VF2" }, { entries: [{ code: "VF", symbol: electrical.symbols.find((item) => item.id === "vf") || electrical.symbols[0] }] })?.code === "VF", "numbered vent-fan tags resolve to their legend family");
 const strongLegendVisual = {
   score: 0.96,
   ambiguous: false,

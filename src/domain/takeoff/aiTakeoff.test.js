@@ -33,10 +33,12 @@ assert(legendEntryForPrintedToken({ text: "FACP" }, legendOnly) === null, "catal
 const strongLegendVisual = {
   score: 0.96,
   ambiguous: false,
+  recoveryReason: "geometry+type-code",
   entry: { code: "GFI", symbol: electrical.symbols.find((item) => item.id === "gfci") },
 };
 assert(isCountableLegendRecovery(strongLegendVisual, { kind: "path", source: "vector", points: [{x:0,y:0},{x:1,y:0},{x:1,y:1}] }), "strong unambiguous legend geometry with a paintable boundary may be counted");
-assert(!isCountableLegendRecovery({ ...strongLegendVisual, score: 0.91 }, { kind: "rect", source: "vector" }), "weak legend geometry remains review-only");
+assert(!isCountableLegendRecovery({ ...strongLegendVisual, score: 0.89 }, { kind: "rect", source: "vector" }), "weak legend geometry remains review-only");
+assert(!isCountableLegendRecovery({ ...strongLegendVisual, recoveryReason: "high-geometry" }, { kind: "rect", source: "vector" }), "geometry-only lookalikes without a matching printed legend code remain review-only");
 assert(!isCountableLegendRecovery({ ...strongLegendVisual, ambiguous: true }, { kind: "rect", source: "vector" }), "ambiguous legend geometry remains review-only");
 assert(!isCountableLegendRecovery(strongLegendVisual, { kind: "circle", source: "text" }), "text-only geometry cannot become a counted symbol");
 assert(matchTradeSymbol("F2", electrical.symbols, [{

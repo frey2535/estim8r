@@ -186,6 +186,39 @@ export function fixtureAliasesFromSchedules(pages, symbols, trade) {
  * @param {any} drawingSymbols
  * @param {any} catalogSymbols
  */
+function equipmentAliasesFromRiserSchedules(pages, catalogSymbols, trade) {
+  if (trade && trade !== "electrical") return [];
+  const aliases = [];
+  const seen = new Set();
+  for (const page of pages || []) {
+    if (String(page.kind || "").toLowerCase() !== "oneline") continue;
+    if (!pageMatchesTrade(page, "electrical")) continue;
+    const tokens = page.tokens || [];
+    // E3.01-style riser sheets may contain a motor/equipment schedule even
+    // though the overall page classifier calls the sheet a one-line diagram.
+    const hasMotorSchedule = tokens.some((token) => /^motor$/i.test(String(token.text || "").trim()));
+    if (!hasMotorSchedule) continue;
+    for (const token of tokens) {
+      const match = String(token.text || "").trim().match(/^(EF|VF)-?\d+$/i);
+      if (!match) continue;
+      const code = match[1].toUpperCase();
+      if (seen.has(code)) continue;
+      const symbol = (catalogSymbols || []).find((item) => (
+        String(item.id || "").toLowerCase() === code.toLowerCase()
+        || String(item.abbr || "").toUpperCase() === code
+      )) || findSynonym(catalogSymbols, code === "EF" ? "exhaust fan" : "vent fan");
+      if (!symbol) continue;
+      seen.add(code);
+      aliases.push({
+        code,
+        symbol,
+        legend: { ...token, label: code === "EF" ? "Exhaust fan" : "Vent fan", source: "equipment-schedule", page: page.page },
+      });
+    }
+  }
+  return aliases;
+}
+
 export function aliasesFromDrawingSymbols(drawingSymbols, catalogSymbols) {
   const aliases = [];
   const seen = new Set();
@@ -256,6 +289,7 @@ export function legendDictionaryFromPages(pages, drawingSymbols, catalogSymbols,
   const aliases = mergeAliases(
     aliasesFromDrawingSymbols(usableDrawing, catalogSymbols),
     fixtureAliasesFromSchedules(pages, catalogSymbols, trade),
+    equipmentAliasesFromRiserSchedules(pages, catalogSymbols, trade),
   );
   const entries = aliases.map((alias) => ({
     code: alias.code,
@@ -305,7 +339,7 @@ export function legendEntryForPrintedToken(token, dictionary) {
   if (exact) return exact;
   // Equipment tags often include an instance number on the plan (EF1/VF2)
   // while the legend defines the equipment family as EF/VF.
-  const family = printed.match(/^(ef|vf)\d*$/)?.[1] || "";
+  const family = printed.match(/^(ef|vf)-?\d*$/)?.[1] || "";
   if (!family) return null;
   return entries.find((entry) => (
     (normalizeTakeoffText(normalizeTypeMark(entry?.code || "")) === family)

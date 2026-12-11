@@ -186,6 +186,39 @@ export function fixtureAliasesFromSchedules(pages, symbols, trade) {
  * @param {any} drawingSymbols
  * @param {any} catalogSymbols
  */
+function equipmentAliasesFromRiserSchedules(pages, catalogSymbols, trade) {
+  if (trade && trade !== "electrical") return [];
+  const aliases = [];
+  const seen = new Set();
+  for (const page of pages || []) {
+    if (String(page.kind || "").toLowerCase() !== "oneline") continue;
+    if (!pageMatchesTrade(page, "electrical")) continue;
+    const tokens = page.tokens || [];
+    // E3.01-style riser sheets may contain a motor/equipment schedule even
+    // though the overall page classifier calls the sheet a one-line diagram.
+    const hasMotorSchedule = tokens.some((token) => /^motor$/i.test(String(token.text || "").trim()));
+    if (!hasMotorSchedule) continue;
+    for (const token of tokens) {
+      const match = String(token.text || "").trim().match(/^(EF|VF)-?\d+$/i);
+      if (!match) continue;
+      const code = match[1].toUpperCase();
+      if (seen.has(code)) continue;
+      const symbol = (catalogSymbols || []).find((item) => (
+        String(item.id || "").toLowerCase() === code.toLowerCase()
+        || String(item.abbr || "").toUpperCase() === code
+      )) || findSynonym(catalogSymbols, code === "EF" ? "exhaust fan" : "vent fan");
+      if (!symbol) continue;
+      seen.add(code);
+      aliases.push({
+        code,
+        symbol,
+        legend: { ...token, label: code === "EF" ? "Exhaust fan" : "Vent fan", source: "equipment-schedule", page: page.page },
+      });
+    }
+  }
+  return aliases;
+}
+
 export function aliasesFromDrawingSymbols(drawingSymbols, catalogSymbols) {
   const aliases = [];
   const seen = new Set();
@@ -256,6 +289,7 @@ export function legendDictionaryFromPages(pages, drawingSymbols, catalogSymbols,
   const aliases = mergeAliases(
     aliasesFromDrawingSymbols(usableDrawing, catalogSymbols),
     fixtureAliasesFromSchedules(pages, catalogSymbols, trade),
+    equipmentAliasesFromRiserSchedules(pages, catalogSymbols, trade),
   );
   const entries = aliases.map((alias) => ({
     code: alias.code,
@@ -280,6 +314,55 @@ export function legendDictionaryFromPages(pages, drawingSymbols, catalogSymbols,
     hasLegend: entries.length > 0,
     usableDrawing,
   };
+}
+
+/**
+ * Resolve a printed plan code only when it exists in the extracted drawing
+ * legend/schedule dictionary. The broad catalog is a vocabulary, not authority
+ * to count a symbol that this project's legend never defined.
+ */
+export function legendFallbackAllowed(entry, options = {}) {
+  if (!entry?.symbol) return false;
+  const alias = { ...entry, symbol: entry.symbol };
+  if (options.sitePlan && isIndoorLightingAlias(alias)) return false;
+  if (options.planType === "power" && isIndoorLightingAlias(alias)) return false;
+  return true;
+}
+
+export function legendEntryForPrintedToken(token, dictionary) {
+  const printed = normalizeTakeoffText(normalizeTypeMark(token?.text || token || ""));
+  if (!printed) return null;
+  const entries = dictionary?.entries || [];
+  const exact = entries.find((entry) => (
+    normalizeTakeoffText(normalizeTypeMark(entry?.code || "")) === printed
+  ));
+  if (exact) return exact;
+  // Equipment tags often include an instance number on the plan (EF1/VF2)
+  // while the legend defines the equipment family as EF/VF.
+  const family = printed.match(/^(ef|vf)-?\d*$/)?.[1] || "";
+  if (!family) return null;
+  return entries.find((entry) => (
+    (normalizeTakeoffText(normalizeTypeMark(entry?.code || "")) === family)
+    || (equipmentFamilyCode(entry?.code) === family.toUpperCase())
+  )) || null;
+}
+
+/**
+ * Geometry-only recovery is countable only with a strong, unambiguous match
+ * against an extracted legend prototype and a paintable, non-text boundary.
+ */
+export function isCountableLegendRecovery(visual, outline) {
+  if (!visual?.entry?.symbol || visual.ambiguous) return false;
+  // Geometry-only lookalikes without a nearby matching printed legend code
+  // remain review candidates. This prevents repeated wall/fixture fragments
+  // from inflating quantities even when they resemble a prototype.
+  if (visual.recoveryReason !== "geometry+type-code") return false;
+  if (Number(visual.score) < 0.90) return false;
+  if (!outline || outline.source === "text") return false;
+  if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return false;
+  if (outline.kind === "path" && (outline.points || []).length < 3) return false;
+  if (outline.kind === "composite" && !(outline.parts || []).length) return false;
+  return true;
 }
 
 function shapeHintForToken(text, dictionary) {
@@ -1298,24 +1381,32 @@ export function buildAiMarks({
     const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan, adaptive: true });
     const hits = [];
     for (const token of pageCandidates) {
-      const symbol = matchTradeSymbol(token.text, matchSymbols, aliases, {
+      // The extracted project legend is the source of truth. Do not let a
+      // generic catalog synonym turn unrelated printed text into a counted
+      // device merely because it resembles a known electrical abbreviation.
+      const legendEntry = legendEntryForPrintedToken(token, dictionary);
+      if (!legendEntry) continue;
+      const catalogMatch = matchTradeSymbol(token.text, matchSymbols, aliases, {
         sectionContext: token.sectionContext,
         nearbyText: token.nearbyText,
         sitePlan,
         planType,
         reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan, adaptive: true }),
       });
+      // Legend fallback can resolve numbered equipment families, but must not
+      // bypass the plan-family exclusions enforced by the catalog matcher.
+      const symbol = catalogMatch || (legendFallbackAllowed(legendEntry, { sitePlan, planType }) ? legendEntry.symbol : null);
       if (!symbol) continue;
-      hits.push({ token, symbol });
+      hits.push({ token, symbol, legendEntry });
     }
     const assigned = assignExclusiveGeometry(hits.map((hit) => hit.token), page.paths || [], {
       shapeHintFor: (token) => shapeHintForToken(token.text, dictionary),
     });
     for (const hit of hits) {
-      let { token, symbol } = hit;
+      let { token, symbol, legendEntry } = hit;
       const hint = shapeHintForToken(token.text, dictionary)
         || (isCanDeviceText(token.text, token.nearbyText, symbol.label) ? "circle" : null);
-      const entry = (dictionary.entries || []).find((item) => normalizeTakeoffText(item.code) === normalizeTakeoffText(normalizeTypeMark(token.text)));
+      const entry = legendEntry;
       const printedCode = normalizeTypeMark(token.text).toUpperCase();
       const powerDeviceTag = isPowerDeviceTag(printedCode, planType);
       const powerCoverTag = /^(WP|SP|SPR|GFI\/WP)$/.test(printedCode);
@@ -1549,6 +1640,9 @@ export function buildAiMarks({
         legendMatchScore: fromLegend ? 0.85 : 0,
         textContextScore: 0.7,
         visualMatchScore: powerGlyph ? 0.85 : 0,
+        // A printed type label without a measured symbol body is not a device
+        // match. Keep it visible for review, but never add it to bid quantities.
+        requiresReview: !geometryAnchored || !isUsablePaintOutline(paintOutline, placed),
       });
       counts.push(mark);
       seen.push({ ...mark, tagX: token.x, tagY: token.y });
@@ -1856,19 +1950,52 @@ export function buildAiMarks({
       if (placed.y < 12) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       if (seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.28)) continue;
-      const review = reviewCandidateMark({
-        trade,
-        sheet: page.page,
-        geometry,
-        reason: matchingPrintedLegend(placed, page, dictionary, planType, visual.entry)
-          ? "duplicate-legend-recovery"
-          : "unlabeled-legend-recovery",
-        sources: ["legend-recovery"],
-        scores: { visual: visual.score, legend: visual.score, vector: visual.score },
-      });
-      if (review) {
-        counts.push(review);
-        seen.push({ ...review, tagX: placed.x, tagY: placed.y });
+      const countable = isCountableLegendRecovery(visual, paintOutline);
+      const recoveryMark = countable
+        ? attachDetectionRecord({
+          id: newId(),
+          source: "ai",
+          trade,
+          type: "count",
+          sheet: page.page,
+          x: placed.x,
+          y: placed.y,
+          category: symbol.takeoffCategory || symbol.category,
+          symbol: symbol.id,
+          symbolLabel: symbol.label,
+          abbr: symbol.abbr,
+          typeCode: String(visual.entry.code || symbol.abbr || "").toUpperCase(),
+          color,
+          matchedFrom: "legend-geometry-recovery",
+          outline: paintOutline,
+          outlineSource: paintOutline.source || geometry.source || "vector",
+          detectSource: DETECT_SOURCE_ORIGINAL_PDF,
+          confidence: "high",
+          reviewStatus: "accepted",
+          layer: "device",
+          geometryScore: visual.score,
+        }, {
+          geometry,
+          symbolBodyLocation: placed,
+          detectionSources: ["legend-recovery", "legend-geometry"],
+          visualMatchScore: visual.score,
+          legendMatchScore: visual.score,
+          vectorMatchScore: visual.score,
+          requiresReview: false,
+        })
+        : reviewCandidateMark({
+          trade,
+          sheet: page.page,
+          geometry,
+          reason: matchingPrintedLegend(placed, page, dictionary, planType, visual.entry)
+            ? "duplicate-legend-recovery"
+            : "unlabeled-legend-recovery",
+          sources: ["legend-recovery"],
+          scores: { visual: visual.score, legend: visual.score, vector: visual.score },
+        });
+      if (recoveryMark) {
+        counts.push(recoveryMark);
+        seen.push({ ...recoveryMark, tagX: placed.x, tagY: placed.y });
       }
     }
 

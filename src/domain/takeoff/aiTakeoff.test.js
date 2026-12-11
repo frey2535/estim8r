@@ -4,6 +4,10 @@ import {
   conduitRunLabel,
   findConduitSections,
   groupHomeruns,
+  isCountableLegendRecovery,
+  legendDictionaryFromPages,
+  legendEntryForPrintedToken,
+  legendFallbackAllowed,
   matchTradeSymbol,
   parseConduitCallout,
 } from "./aiTakeoff.js";
@@ -25,6 +29,39 @@ assert(!electrical.symbols.some((item) => item.category === "Plumbing"), "electr
 assert(fire.symbols.every((item) => item.category === "Fire Alarm"), "fire alarm palette is only fire alarm");
 assert(matchTradeSymbol("FACP", electrical.symbols) == null, "fire alarm panel is not an electrical match");
 assert(matchTradeSymbol("GFI", electrical.symbols)?.id === "gfci", "gfci matches electrical");
+const legendOnly = { entries: [{ code: "GFI", symbol: electrical.symbols.find((item) => item.id === "gfci") }] };
+assert(legendEntryForPrintedToken({ text: "GFI" }, legendOnly)?.code === "GFI", "printed code is resolved from extracted project legend");
+assert(legendEntryForPrintedToken({ text: "FACP" }, legendOnly) === null, "catalog-only symbols absent from the project legend are not eligible for counting");
+const equipmentLegend = { entries: [{ code: "EF", symbol: electrical.symbols.find((item) => item.id === "ef") || electrical.symbols[0] }] };
+assert(legendEntryForPrintedToken({ text: "EF1" }, equipmentLegend)?.code === "EF", "numbered exhaust-fan tags resolve to their legend family");
+assert(legendEntryForPrintedToken({ text: "EF-1" }, equipmentLegend)?.code === "EF", "hyphenated exhaust-fan tags resolve to their legend family");
+assert(legendEntryForPrintedToken({ text: "VF2" }, { entries: [{ code: "VF", symbol: electrical.symbols.find((item) => item.id === "vf") || electrical.symbols[0] }] })?.code === "VF", "numbered vent-fan tags resolve to their legend family");
+const riserEquipmentDictionary = legendDictionaryFromPages([{
+  page: 52,
+  kind: "oneline",
+  discipline: "electrical",
+  sheetId: "E3.01",
+  title: "ELECTRICAL RISER DIAGRAM",
+  tokens: [{ text: "Motor", x: 10, y: 20 }, { text: "EF-1", x: 12, y: 20 }, { text: "VF-1", x: 18, y: 21 }],
+}], [], electrical.symbols, "electrical");
+assert(riserEquipmentDictionary.entries.some((entry) => entry.code === "EF"), "electrical motor schedule contributes the exhaust fan family to the project dictionary");
+assert(riserEquipmentDictionary.entries.some((entry) => entry.code === "VF"), "electrical motor schedule contributes the vent fan family to the project dictionary");
+assert(legendEntryForPrintedToken({ text: "EF-1" }, riserEquipmentDictionary)?.code === "EF", "E3.01 schedule authorizes EF-1 plan tag");
+assert(legendEntryForPrintedToken({ text: "VF-1" }, riserEquipmentDictionary)?.code === "VF", "E3.01 schedule authorizes VF-1 plan tag");
+const type3LegendEntry = { code: "3", symbol: { id: "strip-light", label: "Type 3 LED surface strip light", category: "Lighting", takeoffCategory: "Lighting" } };
+assert(!legendFallbackAllowed(type3LegendEntry, { sitePlan: true, planType: "power" }), "indoor lighting fixture legend fallback is rejected on electrical site/power plans");
+assert(legendFallbackAllowed(type3LegendEntry, { sitePlan: false, planType: "lighting" }), "lighting fixture legend fallback remains eligible on lighting floor plans");
+const strongLegendVisual = {
+  score: 0.96,
+  ambiguous: false,
+  recoveryReason: "geometry+type-code",
+  entry: { code: "GFI", symbol: electrical.symbols.find((item) => item.id === "gfci") },
+};
+assert(isCountableLegendRecovery(strongLegendVisual, { kind: "path", source: "vector", points: [{x:0,y:0},{x:1,y:0},{x:1,y:1}] }), "strong unambiguous legend geometry with a paintable boundary may be counted");
+assert(!isCountableLegendRecovery({ ...strongLegendVisual, score: 0.89 }, { kind: "rect", source: "vector" }), "weak legend geometry remains review-only");
+assert(!isCountableLegendRecovery({ ...strongLegendVisual, recoveryReason: "high-geometry" }, { kind: "rect", source: "vector" }), "geometry-only lookalikes without a matching printed legend code remain review-only");
+assert(!isCountableLegendRecovery({ ...strongLegendVisual, ambiguous: true }, { kind: "rect", source: "vector" }), "ambiguous legend geometry remains review-only");
+assert(!isCountableLegendRecovery(strongLegendVisual, { kind: "circle", source: "text" }), "text-only geometry cannot become a counted symbol");
 assert(matchTradeSymbol("F2", electrical.symbols, [{
   code: "F2",
   symbol: { id: "f2-fan", label: "Type F2 8' BAY CEILING FAN", category: "Lighting", takeoffCategory: "Lighting" },

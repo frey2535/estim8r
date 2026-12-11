@@ -1350,7 +1350,7 @@ export function buildAiMarks({
         sitePlan,
         planType,
         reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan, adaptive: true }),
-      });
+      }) || legendEntry.symbol;
       if (!symbol) continue;
       hits.push({ token, symbol, legendEntry });
     }

@@ -4,6 +4,8 @@ import {
   conduitRunLabel,
   findConduitSections,
   groupHomeruns,
+  isCountableLegendRecovery,
+  legendEntryForPrintedToken,
   matchTradeSymbol,
   parseConduitCallout,
 } from "./aiTakeoff.js";
@@ -25,6 +27,18 @@ assert(!electrical.symbols.some((item) => item.category === "Plumbing"), "electr
 assert(fire.symbols.every((item) => item.category === "Fire Alarm"), "fire alarm palette is only fire alarm");
 assert(matchTradeSymbol("FACP", electrical.symbols) == null, "fire alarm panel is not an electrical match");
 assert(matchTradeSymbol("GFI", electrical.symbols)?.id === "gfci", "gfci matches electrical");
+const legendOnly = { entries: [{ code: "GFI", symbol: electrical.symbols.find((item) => item.id === "gfci") }] };
+assert(legendEntryForPrintedToken({ text: "GFI" }, legendOnly)?.code === "GFI", "printed code is resolved from extracted project legend");
+assert(legendEntryForPrintedToken({ text: "FACP" }, legendOnly) === null, "catalog-only symbols absent from the project legend are not eligible for counting");
+const strongLegendVisual = {
+  score: 0.96,
+  ambiguous: false,
+  entry: { code: "GFI", symbol: electrical.symbols.find((item) => item.id === "gfci") },
+};
+assert(isCountableLegendRecovery(strongLegendVisual, { kind: "path", source: "vector", points: [{x:0,y:0},{x:1,y:0},{x:1,y:1}] }), "strong unambiguous legend geometry with a paintable boundary may be counted");
+assert(!isCountableLegendRecovery({ ...strongLegendVisual, score: 0.91 }, { kind: "rect", source: "vector" }), "weak legend geometry remains review-only");
+assert(!isCountableLegendRecovery({ ...strongLegendVisual, ambiguous: true }, { kind: "rect", source: "vector" }), "ambiguous legend geometry remains review-only");
+assert(!isCountableLegendRecovery(strongLegendVisual, { kind: "circle", source: "text" }), "text-only geometry cannot become a counted symbol");
 assert(matchTradeSymbol("F2", electrical.symbols, [{
   code: "F2",
   symbol: { id: "f2-fan", label: "Type F2 8' BAY CEILING FAN", category: "Lighting", takeoffCategory: "Lighting" },

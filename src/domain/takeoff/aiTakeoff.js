@@ -1338,13 +1338,13 @@ export function buildAiMarks({
         reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan, adaptive: true }),
       });
       if (!symbol) continue;
-      hits.push({ token, symbol });
+      hits.push({ token, symbol, legendEntry });
     }
     const assigned = assignExclusiveGeometry(hits.map((hit) => hit.token), page.paths || [], {
       shapeHintFor: (token) => shapeHintForToken(token.text, dictionary),
     });
     for (const hit of hits) {
-      let { token, symbol } = hit;
+      let { token, symbol, legendEntry } = hit;
       const hint = shapeHintForToken(token.text, dictionary)
         || (isCanDeviceText(token.text, token.nearbyText, symbol.label) ? "circle" : null);
       const entry = legendEntry;

@@ -5,6 +5,7 @@ import {
   findConduitSections,
   groupHomeruns,
   isCountableLegendRecovery,
+  legendDictionaryFromPages,
   legendEntryForPrintedToken,
   legendFallbackAllowed,
   matchTradeSymbol,
@@ -33,7 +34,20 @@ assert(legendEntryForPrintedToken({ text: "GFI" }, legendOnly)?.code === "GFI", 
 assert(legendEntryForPrintedToken({ text: "FACP" }, legendOnly) === null, "catalog-only symbols absent from the project legend are not eligible for counting");
 const equipmentLegend = { entries: [{ code: "EF", symbol: electrical.symbols.find((item) => item.id === "ef") || electrical.symbols[0] }] };
 assert(legendEntryForPrintedToken({ text: "EF1" }, equipmentLegend)?.code === "EF", "numbered exhaust-fan tags resolve to their legend family");
+assert(legendEntryForPrintedToken({ text: "EF-1" }, equipmentLegend)?.code === "EF", "hyphenated exhaust-fan tags resolve to their legend family");
 assert(legendEntryForPrintedToken({ text: "VF2" }, { entries: [{ code: "VF", symbol: electrical.symbols.find((item) => item.id === "vf") || electrical.symbols[0] }] })?.code === "VF", "numbered vent-fan tags resolve to their legend family");
+const riserEquipmentDictionary = legendDictionaryFromPages([{
+  page: 52,
+  kind: "oneline",
+  discipline: "electrical",
+  sheetId: "E3.01",
+  title: "ELECTRICAL RISER DIAGRAM",
+  tokens: [{ text: "Motor", x: 10, y: 20 }, { text: "EF-1", x: 12, y: 20 }, { text: "VF-1", x: 18, y: 21 }],
+}], [], electrical.symbols, "electrical");
+assert(riserEquipmentDictionary.entries.some((entry) => entry.code === "EF"), "electrical motor schedule contributes the exhaust fan family to the project dictionary");
+assert(riserEquipmentDictionary.entries.some((entry) => entry.code === "VF"), "electrical motor schedule contributes the vent fan family to the project dictionary");
+assert(legendEntryForPrintedToken({ text: "EF-1" }, riserEquipmentDictionary)?.code === "EF", "E3.01 schedule authorizes EF-1 plan tag");
+assert(legendEntryForPrintedToken({ text: "VF-1" }, riserEquipmentDictionary)?.code === "VF", "E3.01 schedule authorizes VF-1 plan tag");
 const type3LegendEntry = { code: "3", symbol: { id: "strip-light", label: "Type 3 LED surface strip light", category: "Lighting", takeoffCategory: "Lighting" } };
 assert(!legendFallbackAllowed(type3LegendEntry, { sitePlan: true, planType: "power" }), "indoor lighting fixture legend fallback is rejected on electrical site/power plans");
 assert(legendFallbackAllowed(type3LegendEntry, { sitePlan: false, planType: "lighting" }), "lighting fixture legend fallback remains eligible on lighting floor plans");

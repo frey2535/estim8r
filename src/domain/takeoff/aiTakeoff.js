@@ -282,6 +282,33 @@ export function legendDictionaryFromPages(pages, drawingSymbols, catalogSymbols,
   };
 }
 
+/**
+ * Resolve a printed plan code only when it exists in the extracted drawing
+ * legend/schedule dictionary. The broad catalog is a vocabulary, not authority
+ * to count a symbol that this project's legend never defined.
+ */
+export function legendEntryForPrintedToken(token, dictionary) {
+  const printed = normalizeTakeoffText(normalizeTypeMark(token?.text || token || ""));
+  if (!printed) return null;
+  return (dictionary?.entries || []).find((entry) => (
+    normalizeTakeoffText(normalizeTypeMark(entry?.code || "")) === printed
+  )) || null;
+}
+
+/**
+ * Geometry-only recovery is countable only with a strong, unambiguous match
+ * against an extracted legend prototype and a paintable, non-text boundary.
+ */
+export function isCountableLegendRecovery(visual, outline) {
+  if (!visual?.entry?.symbol || visual.ambiguous) return false;
+  if (Number(visual.score) < 0.94) return false;
+  if (!outline || outline.source === "text") return false;
+  if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return false;
+  if (outline.kind === "path" && (outline.points || []).length < 3) return false;
+  if (outline.kind === "composite" && !(outline.parts || []).length) return false;
+  return true;
+}
+
 function shapeHintForToken(text, dictionary) {
   const compact = normalizeTakeoffText(normalizeTypeMark(text));
   if (!compact) return null;
@@ -1298,6 +1325,11 @@ export function buildAiMarks({
     const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan, adaptive: true });
     const hits = [];
     for (const token of pageCandidates) {
+      // The extracted project legend is the source of truth. Do not let a
+      // generic catalog synonym turn unrelated printed text into a counted
+      // device merely because it resembles a known electrical abbreviation.
+      const legendEntry = legendEntryForPrintedToken(token, dictionary);
+      if (!legendEntry) continue;
       const symbol = matchTradeSymbol(token.text, matchSymbols, aliases, {
         sectionContext: token.sectionContext,
         nearbyText: token.nearbyText,
@@ -1315,7 +1347,7 @@ export function buildAiMarks({
       let { token, symbol } = hit;
       const hint = shapeHintForToken(token.text, dictionary)
         || (isCanDeviceText(token.text, token.nearbyText, symbol.label) ? "circle" : null);
-      const entry = (dictionary.entries || []).find((item) => normalizeTakeoffText(item.code) === normalizeTakeoffText(normalizeTypeMark(token.text)));
+      const entry = legendEntry;
       const printedCode = normalizeTypeMark(token.text).toUpperCase();
       const powerDeviceTag = isPowerDeviceTag(printedCode, planType);
       const powerCoverTag = /^(WP|SP|SPR|GFI\/WP)$/.test(printedCode);
@@ -1856,19 +1888,52 @@ export function buildAiMarks({
       if (placed.y < 12) continue;
       if (looksLikeHexNoteGlyph(geometry) || isHatchTickCluster(geometry, page.paths || [])) continue;
       if (seen.some((item) => item.sheet === page.page && distance(item, placed) < 0.28)) continue;
-      const review = reviewCandidateMark({
-        trade,
-        sheet: page.page,
-        geometry,
-        reason: matchingPrintedLegend(placed, page, dictionary, planType, visual.entry)
-          ? "duplicate-legend-recovery"
-          : "unlabeled-legend-recovery",
-        sources: ["legend-recovery"],
-        scores: { visual: visual.score, legend: visual.score, vector: visual.score },
-      });
-      if (review) {
-        counts.push(review);
-        seen.push({ ...review, tagX: placed.x, tagY: placed.y });
+      const countable = isCountableLegendRecovery(visual, paintOutline);
+      const recoveryMark = countable
+        ? attachDetectionRecord({
+          id: newId(),
+          source: "ai",
+          trade,
+          type: "count",
+          sheet: page.page,
+          x: placed.x,
+          y: placed.y,
+          category: symbol.takeoffCategory || symbol.category,
+          symbol: symbol.id,
+          symbolLabel: symbol.label,
+          abbr: symbol.abbr,
+          typeCode: String(visual.entry.code || symbol.abbr || "").toUpperCase(),
+          color,
+          matchedFrom: "legend-geometry-recovery",
+          outline: paintOutline,
+          outlineSource: paintOutline.source || geometry.source || "vector",
+          detectSource: DETECT_SOURCE_ORIGINAL_PDF,
+          confidence: "high",
+          reviewStatus: "accepted",
+          layer: "device",
+          geometryScore: visual.score,
+        }, {
+          geometry,
+          symbolBodyLocation: placed,
+          detectionSources: ["legend-recovery", "legend-geometry"],
+          visualMatchScore: visual.score,
+          legendMatchScore: visual.score,
+          vectorMatchScore: visual.score,
+          requiresReview: false,
+        })
+        : reviewCandidateMark({
+          trade,
+          sheet: page.page,
+          geometry,
+          reason: matchingPrintedLegend(placed, page, dictionary, planType, visual.entry)
+            ? "duplicate-legend-recovery"
+            : "unlabeled-legend-recovery",
+          sources: ["legend-recovery"],
+          scores: { visual: visual.score, legend: visual.score, vector: visual.score },
+        });
+      if (recoveryMark) {
+        counts.push(recoveryMark);
+        seen.push({ ...recoveryMark, tagX: placed.x, tagY: placed.y });
       }
     }
 

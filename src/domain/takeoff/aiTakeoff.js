@@ -287,6 +287,14 @@ export function legendDictionaryFromPages(pages, drawingSymbols, catalogSymbols,
  * legend/schedule dictionary. The broad catalog is a vocabulary, not authority
  * to count a symbol that this project's legend never defined.
  */
+export function legendFallbackAllowed(entry, options = {}) {
+  if (!entry?.symbol) return false;
+  const alias = { ...entry, symbol: entry.symbol };
+  if (options.sitePlan && isIndoorLightingAlias(alias)) return false;
+  if (options.planType === "power" && isIndoorLightingAlias(alias)) return false;
+  return true;
+}
+
 export function legendEntryForPrintedToken(token, dictionary) {
   const printed = normalizeTakeoffText(normalizeTypeMark(token?.text || token || ""));
   if (!printed) return null;
@@ -1344,13 +1352,16 @@ export function buildAiMarks({
       // device merely because it resembles a known electrical abbreviation.
       const legendEntry = legendEntryForPrintedToken(token, dictionary);
       if (!legendEntry) continue;
-      const symbol = matchTradeSymbol(token.text, matchSymbols, aliases, {
+      const catalogMatch = matchTradeSymbol(token.text, matchSymbols, aliases, {
         sectionContext: token.sectionContext,
         nearbyText: token.nearbyText,
         sitePlan,
         planType,
         reject: (item) => !shouldAcceptPlanToken({ ...token, text: item.text }, page.tokens, { planType, paths: page.paths || [], sitePlan, adaptive: true }),
-      }) || legendEntry.symbol;
+      });
+      // Legend fallback can resolve numbered equipment families, but must not
+      // bypass the plan-family exclusions enforced by the catalog matcher.
+      const symbol = catalogMatch || (legendFallbackAllowed(legendEntry, { sitePlan, planType }) ? legendEntry.symbol : null);
       if (!symbol) continue;
       hits.push({ token, symbol, legendEntry });
     }

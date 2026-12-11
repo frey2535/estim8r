@@ -1595,6 +1595,9 @@ export function buildAiMarks({
         legendMatchScore: fromLegend ? 0.85 : 0,
         textContextScore: 0.7,
         visualMatchScore: powerGlyph ? 0.85 : 0,
+        // A printed type label without a measured symbol body is not a device
+        // match. Keep it visible for review, but never add it to bid quantities.
+        requiresReview: !geometryAnchored || !isUsablePaintOutline(paintOutline, placed),
       });
       counts.push(mark);
       seen.push({ ...mark, tagX: token.x, tagY: token.y });

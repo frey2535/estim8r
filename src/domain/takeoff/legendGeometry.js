@@ -1400,7 +1400,7 @@ export function recoverMissedLegendSymbols(page, dictionary, options = {}) {
         { x: hit.geometry.cx, y: hit.geometry.cy },
         tokens,
         dictionary,
-        { radius: 1.35, planType, anchorFamily: entryFamily(entry) },
+        { radius: 0.65, planType, anchorFamily: entryFamily(entry) },
       );
       const nearestPrintedCode = compact(nearestPrinted?.entry?.code);
       // Printed type text is authoritative when it is a known legend code.

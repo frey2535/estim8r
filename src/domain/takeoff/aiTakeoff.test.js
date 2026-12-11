@@ -6,6 +6,7 @@ import {
   groupHomeruns,
   isCountableLegendRecovery,
   legendEntryForPrintedToken,
+  legendFallbackAllowed,
   matchTradeSymbol,
   parseConduitCallout,
 } from "./aiTakeoff.js";
@@ -33,6 +34,9 @@ assert(legendEntryForPrintedToken({ text: "FACP" }, legendOnly) === null, "catal
 const equipmentLegend = { entries: [{ code: "EF", symbol: electrical.symbols.find((item) => item.id === "ef") || electrical.symbols[0] }] };
 assert(legendEntryForPrintedToken({ text: "EF1" }, equipmentLegend)?.code === "EF", "numbered exhaust-fan tags resolve to their legend family");
 assert(legendEntryForPrintedToken({ text: "VF2" }, { entries: [{ code: "VF", symbol: electrical.symbols.find((item) => item.id === "vf") || electrical.symbols[0] }] })?.code === "VF", "numbered vent-fan tags resolve to their legend family");
+const type3LegendEntry = { code: "3", symbol: { id: "strip-light", label: "Type 3 LED surface strip light", category: "Lighting", takeoffCategory: "Lighting" } };
+assert(!legendFallbackAllowed(type3LegendEntry, { sitePlan: true, planType: "power" }), "indoor lighting fixture legend fallback is rejected on electrical site/power plans");
+assert(legendFallbackAllowed(type3LegendEntry, { sitePlan: false, planType: "lighting" }), "lighting fixture legend fallback remains eligible on lighting floor plans");
 const strongLegendVisual = {
   score: 0.96,
   ambiguous: false,

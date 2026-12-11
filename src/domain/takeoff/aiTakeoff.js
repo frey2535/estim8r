@@ -301,7 +301,11 @@ export function legendEntryForPrintedToken(token, dictionary) {
  */
 export function isCountableLegendRecovery(visual, outline) {
   if (!visual?.entry?.symbol || visual.ambiguous) return false;
-  if (Number(visual.score) < 0.94) return false;
+  // Geometry-only lookalikes without a nearby matching printed legend code
+  // remain review candidates. This prevents repeated wall/fixture fragments
+  // from inflating quantities even when they resemble a prototype.
+  if (visual.recoveryReason !== "geometry+type-code") return false;
+  if (Number(visual.score) < 0.90) return false;
   if (!outline || outline.source === "text") return false;
   if (!["path", "circle", "ellipse", "rect", "composite"].includes(outline.kind)) return false;
   if (outline.kind === "path" && (outline.points || []).length < 3) return false;

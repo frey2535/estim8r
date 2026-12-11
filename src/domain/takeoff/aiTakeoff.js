@@ -290,8 +290,18 @@ export function legendDictionaryFromPages(pages, drawingSymbols, catalogSymbols,
 export function legendEntryForPrintedToken(token, dictionary) {
   const printed = normalizeTakeoffText(normalizeTypeMark(token?.text || token || ""));
   if (!printed) return null;
-  return (dictionary?.entries || []).find((entry) => (
+  const entries = dictionary?.entries || [];
+  const exact = entries.find((entry) => (
     normalizeTakeoffText(normalizeTypeMark(entry?.code || "")) === printed
+  ));
+  if (exact) return exact;
+  // Equipment tags often include an instance number on the plan (EF1/VF2)
+  // while the legend defines the equipment family as EF/VF.
+  const family = printed.match(/^(ef|vf)\\d*$/)?.[1] || "";
+  if (!family) return null;
+  return entries.find((entry) => (
+    (normalizeTakeoffText(normalizeTypeMark(entry?.code || "")) === family)
+    || (equipmentFamilyCode(entry?.code) === family.toUpperCase())
   )) || null;
 }
 

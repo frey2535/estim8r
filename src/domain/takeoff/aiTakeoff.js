@@ -305,7 +305,7 @@ export function legendEntryForPrintedToken(token, dictionary) {
   if (exact) return exact;
   // Equipment tags often include an instance number on the plan (EF1/VF2)
   // while the legend defines the equipment family as EF/VF.
-  const family = printed.match(/^(ef|vf)\\d*$/)?.[1] || "";
+  const family = printed.match(/^(ef|vf)\d*$/)?.[1] || "";
   if (!family) return null;
   return entries.find((entry) => (
     (normalizeTakeoffText(normalizeTypeMark(entry?.code || "")) === family)

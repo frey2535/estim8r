@@ -67,7 +67,8 @@ export function readAuthCallbackError(search = "", hash = "") {
   const description = query.get("error_description") || fragment.get("error_description") || "";
   const code = query.get("error_code") || fragment.get("error_code") || "";
   if (!error && !description && !code) return "";
-  return decodeURIComponent((description || code || error).replace(/\+/g, " "));
+  // URLSearchParams already decodes the value; a literal percent is valid text.
+  return description || code || error;
 }
 
 /**
@@ -100,6 +101,32 @@ export function authCallbackSearch(search = "", hash = "") {
   }
   const encoded = next.toString();
   return encoded ? `?${encoded}` : "";
+}
+
+/** Remove only OAuth callback fields, preserving unrelated query and anchor data.
+ * @param {any} location
+ * @param {any} history
+ */
+export function clearAuthCallbackParams(location = globalThis.location, history = globalThis.history) {
+  if (!location?.href || !history?.replaceState) return;
+  const url = new URL(location.href);
+  if (!hasAuthCallbackParams(url.search, url.hash)) return;
+  const { fragment } = locationParts("", url.hash);
+  const keys = ["code", "state", "error", "error_code", "error_description"];
+  let changed = false;
+  let hashChanged = false;
+  for (const key of keys) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.delete(key);
+      changed = true;
+    }
+    if (fragment.has(key) && url.hash.includes("=")) {
+      fragment.delete(key);
+      hashChanged = true;
+    }
+  }
+  if (hashChanged) url.hash = fragment.toString();
+  if (changed || hashChanged) history.replaceState(history.state, "", url.pathname + url.search + url.hash);
 }
 
 /**

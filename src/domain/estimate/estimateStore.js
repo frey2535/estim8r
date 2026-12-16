@@ -6,6 +6,7 @@ import {
 } from "./fromTakeoff.js";
 import { LABOR_RATES_KEY, defaultLaborRates, ratesToWageBook, resolveShopRates } from "../labor/rates.js";
 import { makeEstimateId } from "./projectDocuments.js";
+import { createCloudSaveGuard, equivalentEstimatePayload, isCloudPoolUnavailable, isEstimateRevisionConflict } from "./cloudSaveGuard.js";
 
 function readJson(key) {
   try {
@@ -105,6 +106,8 @@ export function deleteStoredEstimate(fileName, fileSize) {
     cloudTimers.delete(existing.id);
     cloudRevisions.delete(existing.id);
     cloudBaselines.delete(existing.id);
+    cloudPending.delete(existing.id);
+    cloudGuard.reconcile(existing.id);
   }
   localStorage.removeItem(key);
   if (localStorage.getItem(ACTIVE_ESTIMATE_KEY) === key) localStorage.removeItem(ACTIVE_ESTIMATE_KEY);
@@ -132,46 +135,70 @@ export function writeEstimate(draft, { skipCloud = false } = {}) {
 const cloudTimers = new Map();
 const cloudRevisions = new Map();
 const cloudBaselines = new Map();
+const cloudPending = new Map();
+const cloudGuard = createCloudSaveGuard();
 
 /** Seed the optimistic-concurrency baseline from an authenticated company snapshot. */
 export function registerCloudEstimateSnapshot(estimate, revision) {
   if (!estimate?.id) return;
   cloudBaselines.set(estimate.id, estimate);
+  cloudGuard.reconcile(estimate.id);
   if (revision !== undefined && revision !== null) cloudRevisions.set(estimate.id, revision);
+}
+
+function emitCloudConflict(id) {
+  cloudGuard.conflict(id);
+  cloudPending.delete(id);
+  window.dispatchEvent(new CustomEvent("estim8r-cloud-sync-conflict", { detail: { estimateId: id } }));
 }
 
 function queueCloudEstimate(estimate, previous = {}) {
   if (!estimate?.id || typeof window === "undefined") return;
   const id = estimate.id;
+  if (!cloudGuard.canQueue(id)) return;
+  if (!cloudBaselines.has(id)) cloudBaselines.set(id, previous);
+  cloudPending.set(id, estimate);
+  if (cloudGuard.isActive(id)) return; // Keep only the newest queued local revision.
   window.clearTimeout(cloudTimers.get(id));
-  const baseline = cloudBaselines.has(id) ? cloudBaselines.get(id) : previous;
-  if (!cloudBaselines.has(id)) cloudBaselines.set(id, baseline);
-  cloudTimers.set(id, window.setTimeout(async () => {
+  cloudTimers.set(id, window.setTimeout(() => {
     cloudTimers.delete(id);
-    try {
-      const { saveCloudEstimate, getCloudEstimate } = await import("@/api/estimateCloudRepository");
-      // Always read the current server revision before writing; a cached revision
-      // alone cannot detect another employee's intervening update.
-      let revision;
-      {
-        const remote = await getCloudEstimate(id);
-        if (remote) {
-          // Never overwrite another device's data without first reconciling it.
-          if (JSON.stringify(remote.payload) !== JSON.stringify(baseline)) {
-            window.dispatchEvent(new CustomEvent("estim8r-cloud-sync-conflict", { detail: { estimateId: id } }));
-            return;
-          }
-          revision = remote.revision;
-        } else revision = null;
-      }
-      const saved = await saveCloudEstimate(estimate, revision);
-      cloudRevisions.set(id, saved.revision);
-      cloudBaselines.set(id, estimate);
-      window.dispatchEvent(new CustomEvent("estim8r-cloud-sync-saved", { detail: { estimateId: id } }));
-    } catch (error) {
+    void flushCloudEstimate(id);
+  }, 1500));
+}
+
+async function flushCloudEstimate(id) {
+  if (!cloudGuard.start(id)) return;
+  const estimate = cloudPending.get(id);
+  cloudPending.delete(id);
+  if (!estimate) { cloudGuard.finish(id); return; }
+  try {
+    const { saveCloudEstimate, getCloudEstimate } = await import("@/api/estimateCloudRepository");
+    const baseline = cloudBaselines.get(id);
+    if (cloudRevisions.has(id) && equivalentEstimatePayload(estimate, baseline)) return;
+    // Always re-read the company's remote revision; no stale overwrite.
+    const remote = await getCloudEstimate(id);
+    if ((remote && !equivalentEstimatePayload(remote.payload, baseline)) || (!remote && cloudRevisions.has(id))) {
+      emitCloudConflict(id);
+      return;
+    }
+    const saved = await saveCloudEstimate(estimate, remote?.revision ?? null);
+    cloudRevisions.set(id, saved.revision);
+    cloudBaselines.set(id, estimate);
+    window.dispatchEvent(new CustomEvent("estim8r-cloud-sync-saved", { detail: { estimateId: id } }));
+  } catch (error) {
+    // A 409 is final until the user reconciles the cloud revision.
+    // The prior 40001 code is handled during mixed-client rollout.
+    if (isEstimateRevisionConflict(error)) emitCloudConflict(id);
+    else {
+      if (isCloudPoolUnavailable(error)) cloudGuard.unavailable();
+      cloudPending.delete(id); // Local storage retains the complete draft; no automatic retry storm.
       window.dispatchEvent(new CustomEvent("estim8r-cloud-sync-error", { detail: { estimateId: id, message: error?.message || "Cloud unavailable" } }));
     }
-  }, 1500));
+  } finally {
+    cloudGuard.finish(id);
+    const pending = cloudPending.get(id);
+    if (pending && cloudGuard.canQueue(id)) queueCloudEstimate(pending);
+  }
 }
 
 export const LIVE_ESTIMATE_KEY = "estim8r.liveEstimate.v1";

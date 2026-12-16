@@ -141,6 +141,8 @@ assert(pagePlanType({ title: "POWER FLOOR PLAN - MAIN LEVEL" }) === "power", "po
 assert(pagePlanType({ title: "FIRST FLOOR LIGHTING PLAN" }) === "lighting", "floor lighting title is a lighting plan");
 assert(pagePlanType({ title: "POWER & SYSTEMS PLAN" }) === "power", "power and systems title is a power plan");
 assert(pagePlanType({ planType: "power", title: "LIGHTING FLOOR PLAN" }) === "power", "explicit planType wins");
+assert(pagePlanType({ sheetId: "E2.1" }) === "power", "E2.x sheet id implies power plan");
+assert(pagePlanType({ title: "POWER PUMP HOUSE LIGHTING" }) === "lighting", "pump-house lighting title resolves as lighting");
 
 const slashA = part(22.1, 22.2, 0.167, 0.087);
 const slashB = part(22.22, 22.28, 0.144, 0.107);

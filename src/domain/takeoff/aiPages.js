@@ -1,4 +1,10 @@
-import { classifyPageItems, inferPlanType, extractPdfPageItems } from "./drawing-docs";
+import {
+  classifyPageItems,
+  inferPlanType,
+  inferElectricalPlanTypeFromSheetId,
+  pagePlanType,
+  extractPdfPageItems,
+} from "./drawing-docs";
 import { extractPageGeometry } from "./pdfPaths";
 import { classifySheetDiscipline, findSheetId, parseSheetId } from "./sheetDiscipline";
 import { getPdfDocument } from "@/lib/pdf-document";
@@ -71,8 +77,10 @@ export async function readAiPages(fileBytes, options = {}) {
     })).filter((item) => item.text);
     const text = tokens.map((item) => item.text).join("\n");
     const kind = classifyPageItems(items, viewport);
-    const planType = inferPlanType(items, viewport);
     const sheetId = findSheetId(tokens) || parseSheetId(text);
+    const planType = inferPlanType(items, viewport)
+      || inferElectricalPlanTypeFromSheetId(sheetId)
+      || pagePlanType({ sheetId, tokens });
     const discipline = classifySheetDiscipline(text, tokens);
     let paths = [];
     let sheetGeometry = [];

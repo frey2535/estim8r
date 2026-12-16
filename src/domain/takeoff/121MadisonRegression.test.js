@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { shouldScan } from "./aiTakeoff.js";
-import { classifyPageText } from "./drawing-docs.js";
+import { classifyPageText, inferElectricalPlanTypeFromSheetId, pagePlanType } from "./drawing-docs.js";
 import { pageMatchesTrade, parseSheetId } from "./sheetDiscipline.js";
 
 function assert(condition, message) {
@@ -39,6 +39,9 @@ for (const sheet of electricalPlans) {
   assert(pageMatchesTrade(sheet, "electrical"), `${sheet.sheetId} belongs to electrical`);
   assert(shouldScan(sheet, "electrical"), `${sheet.sheetId} is eligible for electrical AI scan`);
   assert(!shouldScan(sheet, "mechanical"), `${sheet.sheetId} is excluded from mechanical AI scan`);
+  const expectedPlan = sheet.sheetId.startsWith("E1.") ? "lighting" : "power";
+  assert(inferElectricalPlanTypeFromSheetId(sheet.sheetId) === expectedPlan, `${sheet.sheetId} maps to ${expectedPlan} plan family`);
+  assert(pagePlanType({ sheetId: sheet.sheetId }) === expectedPlan, `pagePlanType resolves ${sheet.sheetId} without OCR title`);
 }
 
 const electricalNonPlans = fixture.sheets.filter((sheet) => sheet.discipline === "electrical" && sheet.kind !== "drawing");

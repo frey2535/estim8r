@@ -1,4 +1,4 @@
-import { electricalSheetLooksLikePlan, findSheetId, tradeFromSheetId } from "./sheetDiscipline.js";
+import { electricalSheetLooksLikePlan, findSheetId, parseSheetId, tradeFromSheetId } from "./sheetDiscipline.js";
 
 const LEGEND_RE = /electrical\s+legend|lighting\s+legend|symbol\s+legend|\blegend\b|abbreviation/i;
 const LIGHTING_SCHED_RE = /lighting\s+fixture\s+schedule|fixture\s+schedule|luminaire\s+schedule|lighting\s+schedule/i;
@@ -257,6 +257,36 @@ export function classifyPageItems(items = [], viewport = {}) {
 }
 
 /**
+ * @param {any} blob
+ */
+export function inferPlanTypeFromText(blob) {
+  const text = String(blob || "");
+  if (!text.trim()) return "";
+  if (SITE_ELECTRICAL_PLAN_RE.test(text)) return "site";
+  if (LIGHTING_PLAN_TITLE_RE.test(text)) return "lighting";
+  if (POWER_PLAN_TITLE_RE.test(text)) return "power";
+  if (STRONG_LEGEND_TITLE_RE.test(text) || (LEGEND_RE.test(text) && !isPlanTitleText(text))) return "";
+  if (ONELINE_RE.test(text) || EQUIP_SCHED_RE.test(text) || DEVICE_SCHED_RE.test(text) || LIGHTING_SCHED_RE.test(text)) return "";
+  // Short pump-house / level titles can name lighting without the word "plan".
+  if (text.length <= 160 && /\blighting\b/i.test(text) && !POWER_PLAN_TITLE_RE.test(text)) return "lighting";
+  return "";
+}
+
+/**
+ * Common CD sets use E1.x for lighting plans and E2.x for power (121 Madison, Soccer).
+ * @param {any} sheetId
+ */
+export function inferElectricalPlanTypeFromSheetId(sheetId) {
+  const normalized = parseSheetId(String(sheetId || "")) || String(sheetId || "").trim().toUpperCase();
+  const dotted = normalized.match(/^E(?:[A-Z]*)?(\d+)\.(\d+)/);
+  if (!dotted) return "";
+  const series = Number(dotted[1]);
+  if (series === 1) return "lighting";
+  if (series === 2) return "power";
+  return "";
+}
+
+/**
  * @param {any} items
  * @param {any} viewport
  */
@@ -266,11 +296,11 @@ export function inferPlanType(items = [], viewport = {}) {
   const titleBlock = (items || [])
     .filter((item) => (Number(item.x) || 0) >= width * 0.5 && (Number(item.y) || 0) >= height * 0.58)
     .map((item) => String(item.str || "").trim()).filter(Boolean).join(" ");
-  if (LIGHTING_PLAN_TITLE_RE.test(titleBlock)) return "lighting";
-  if (POWER_PLAN_TITLE_RE.test(titleBlock)) return "power";
+  const fromTitle = inferPlanTypeFromText(titleBlock);
+  if (fromTitle && fromTitle !== "site") return fromTitle;
   const full = (items || []).map((item) => String(item.str || "").trim()).filter(Boolean).join(" ");
-  if (LIGHTING_PLAN_TITLE_RE.test(full)) return "lighting";
-  if (POWER_PLAN_TITLE_RE.test(full)) return "power";
+  const fromFull = inferPlanTypeFromText(full);
+  if (fromFull) return fromFull;
   return "";
 }
 
@@ -278,11 +308,13 @@ export function inferPlanType(items = [], viewport = {}) {
  * @param {any} page
  */
 export function pagePlanType(page) {
-  if (page?.planType) return String(page.planType);
+  const explicit = String(page?.planType || "").trim().toLowerCase();
+  if (explicit === "lighting" || explicit === "power" || explicit === "site") return explicit;
   const blob = [page?.title, page?.sheetId, ...(page?.tokens || []).map((token) => token.text)].filter(Boolean).join(" ");
-  if (LIGHTING_PLAN_TITLE_RE.test(blob)) return "lighting";
-  if (POWER_PLAN_TITLE_RE.test(blob)) return "power";
-  return "";
+  const fromText = inferPlanTypeFromText(blob);
+  if (fromText) return fromText === "site" ? "site" : fromText;
+  const fromSheet = inferElectricalPlanTypeFromSheetId(page?.sheetId || findSheetId(page?.tokens || []));
+  return fromSheet || "";
 }
 
 /**

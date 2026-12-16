@@ -31,4 +31,4 @@ jobs:
           version: latest
 
       - name: Deploy owner-agent-chat
-        run: supabase functions deploy owner-agent-chat --project-ref gqdxvctvufalunaaopyj --use-api
+        run: supabase functions deploy owner-agent-chat --project-ref gqdxvctvufalunaaopyj --use-api --yes

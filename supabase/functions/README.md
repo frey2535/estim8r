@@ -13,7 +13,7 @@ The Edge Function secrets page stores these values. It does not publish function
 
 ```bash
 supabase secrets set CURSOR_API_KEY=... ESTIM8R_AGENT_OWNER_EMAILS=owner@example.com --project-ref gqdxvctvufalunaaopyj
-supabase functions deploy owner-agent-chat --project-ref gqdxvctvufalunaaopyj --use-api
+supabase functions deploy owner-agent-chat --project-ref gqdxvctvufalunaaopyj --use-api --yes
 ```
 
 ## `search-supplier-catalog`

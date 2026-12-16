@@ -1,10 +1,10 @@
 import { classifyPageItems, inferPlanType, extractPdfPageItems } from "./drawing-docs";
-import { extractPageSheetGeometry, extractPageSymbolPaths } from "./pdfPaths";
+import { extractPageGeometry } from "./pdfPaths";
 import { classifySheetDiscipline, findSheetId, parseSheetId } from "./sheetDiscipline";
 import { getPdfDocument } from "@/lib/pdf-document";
 import { persistableAiPages, shouldExtractRaster } from "./aiPageBudget.js";
-import { extractRasterSymbolCandidates, hydrateRasterPaths } from "./rasterSymbols";
-import { ocrWordsToPdfItems } from "./ocrText.js";
+import { extractRasterSymbolCandidates, hydrateRasterPaths, rasterExtractScale } from "./rasterSymbols";
+import { ocrResultWords, ocrWordsToPdfItems } from "./ocrText.js";
 
 export { persistableAiPages, shouldExtractRaster };
 
@@ -20,6 +20,7 @@ export async function readAiPages(fileBytes, options = {}) {
   let ocrWorker = null;
   try {
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    options.signal?.throwIfAborted();
     onProgress?.(pageNumber, pdf.numPages);
     const page = await pdf.getPage(pageNumber);
     const viewport = page.getViewport({ scale: 1 });
@@ -36,16 +37,17 @@ export async function readAiPages(fileBytes, options = {}) {
           const { createWorker } = await import("tesseract.js");
           ocrWorker = await createWorker("eng");
         }
-        const renderScale = 2;
+        const renderScale = rasterExtractScale(viewport.width, viewport.height, { scale: 4 });
         const renderViewport = page.getViewport({ scale: renderScale });
         const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.ceil(renderViewport.width));
-        canvas.height = Math.max(1, Math.ceil(renderViewport.height));
+        canvas.width = Math.max(1, Math.floor(renderViewport.width));
+        canvas.height = Math.max(1, Math.floor(renderViewport.height));
         const context = canvas.getContext("2d", { alpha: false });
+        try {
         if (context) {
           await page.render({ canvasContext: context, viewport: renderViewport }).promise;
-          const result = await ocrWorker.recognize(canvas);
-          const words = result?.data?.words || [];
+          const result = await ocrWorker.recognize(canvas, {}, { blocks: true });
+          const words = ocrResultWords(result);
           items = ocrWordsToPdfItems(words, renderScale);
           const confidences = words.map((word) => Number(word?.confidence)).filter(Number.isFinite);
           ocrConfidence = confidences.length
@@ -53,14 +55,15 @@ export async function readAiPages(fileBytes, options = {}) {
             : null;
           ocrUsed = items.length > 0;
         }
-        canvas.width = 1;
-        canvas.height = 1;
+        } finally { canvas.width = 1; canvas.height = 1; }
       } catch (error) {
         // A page OCR failure must not abort takeoff of the rest of the set.
         ocrError = String(error?.message || "OCR failed");
         options.onPageOcrError?.({ page: pageNumber, error });
       }
     }
+    options.signal?.throwIfAborted();
+    options.onPageText?.({ pageNumber, items, viewport: { width: viewport.width, height: viewport.height }, ocrUsed, ocrError });
     const tokens = items.map((item) => ({
       text: item.str.trim(),
       x: viewport.width ? (item.x / viewport.width) * 100 : 0,
@@ -73,8 +76,9 @@ export async function readAiPages(fileBytes, options = {}) {
     const discipline = classifySheetDiscipline(text, tokens);
     let paths = [];
     let sheetGeometry = [];
-    try { paths = await extractPageSymbolPaths(page); } catch { paths = []; }
-    try { sheetGeometry = await extractPageSheetGeometry(page); } catch { sheetGeometry = []; }
+    let geometryError = "";
+    try { ({ paths, sheetGeometry } = await extractPageGeometry(page, options.worker)); }
+    catch (error) { options.signal?.throwIfAborted(); geometryError = String(error?.message || "Vector extraction failed"); }
     const recorded = {
       page: pageNumber,
       kind,
@@ -85,6 +89,8 @@ export async function readAiPages(fileBytes, options = {}) {
       paths,
       sheetGeometry,
       pdfPage: page,
+      geometryError,
+      scanned: ocrUsed && paths.length < 8,
       rasterPaths: [],
       ocrUsed,
       ocrConfidence,
@@ -95,9 +101,9 @@ export async function readAiPages(fileBytes, options = {}) {
     // geometry-first scan O(paths × legend × prototypes) hang on real CAD PDFs.
     if (includeRaster && shouldExtractRaster(recorded)) {
       try {
-        const rasterPaths = await extractRasterSymbolCandidates(page);
+        const rasterPaths = await extractRasterSymbolCandidates(page, options);
         recorded.rasterPaths = rasterPaths;
-        await hydrateRasterPaths(recorded);
+        await hydrateRasterPaths(recorded, options);
         recorded.rasterPaths = recorded.rasterPaths || rasterPaths;
       } catch {
         recorded.rasterPaths = [];

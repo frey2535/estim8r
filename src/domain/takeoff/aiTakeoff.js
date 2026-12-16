@@ -1,5 +1,5 @@
 import { attachDetectionRecord, isReviewOnlyMark, labelLocationFromToken, nearbyCircuitTag, reviewCandidateMark, REVIEW_VISUAL_THRESHOLD } from "./detectionRecord.js";
-import { applyDeviceTypeColors, isUsablePaintOutline } from "./deviceStyles.js";
+import { applyDeviceTypeColors, isUsablePaintOutline, paintDeviceOutline } from "./deviceStyles.js";
 import { findSheetId, isSheetChrome, pageDiscipline, pageMatchesTrade, tradeFromSheetId } from "./sheetDiscipline.js";
 import {
   fixtureSizeFromWholeToken,
@@ -15,6 +15,7 @@ import {
   isTitleBlockRegion,
   normalizeTypeMark,
   persistedPlanDeviceCount,
+  isPersistedPlanDetection,
   resolveCanSymbol,
   shouldAcceptPlanToken,
   taggedEquipmentCode,
@@ -22,7 +23,7 @@ import {
 import { DETECT_SOURCE_ORIGINAL_PDF } from "./accuracyReview.js";
 import { describeReconciliation, reconcilePlanToSchedule } from "./countReconciliation.js";
 import { extractSheetNotes, notesToMarks } from "./sheetNotes.js";
-import { looksLikeCoverOrRendering, looksLikeElectricalPlan, looksLikeIndexPage, pagePlanType } from "./drawing-docs.js";
+import { isPlanTitleText, looksLikeCoverOrRendering, looksLikeElectricalPlan, looksLikeIndexPage, pagePlanType } from "./drawing-docs.js";
 import { associateGeometry, assembleTrofferNearTag, assignExclusiveGeometry, containsPoint, isAdjacentThinFixtureBar, looksLikeRecessedCanBody, placeOnSymbolGeometry, shapeHintFromLabel, tagAdjacentToSymbolBody, tagOnSymbolGeometry } from "./vectorSymbols.js";
 import { orthogonalizePolyline } from "./ortho.js";
 import { attachConfirmedGeometryPrototypes, attachFragmentPrototypes, attachLegendGeometryPrototypes, attachPowerGlyphPrototypes, attachProjectPrototypes, entryFamily, findNearbyOccupancyGlyph, findNearbyReceptacleGlyph, isEmergencyHatch, isHatchedFixture, isHatchTickCluster, looksLikeHexNoteGlyph, looksLikeOccupancyGlyph, nearbyLegendEntry, paintableGlyphOutline, recoverMissedLegendSymbols, scanPageByLegendGeometry, scanUnlabeledPowerGlyphs, snapToEntryPrototype, symbolBodyOutline } from "./legendGeometry.js";
@@ -224,7 +225,7 @@ export function aliasesFromDrawingSymbols(drawingSymbols, catalogSymbols) {
   const seen = new Set();
   for (const item of drawingSymbols || []) {
     const code = normalizeTypeMark(item.abbr || item.type || "");
-    if (!code || !TYPE_CODE.test(code)) continue;
+    if (!code || (!TYPE_CODE.test(code) && !/^GFI\/WP$/i.test(code))) continue;
     const id = code.toUpperCase();
     if (seen.has(id)) continue;
     const resolved = (isCanDeviceText(item.label) && resolveCanSymbol(catalogSymbols))
@@ -441,11 +442,14 @@ export function shouldScan(page, trade) {
   if (!page) return false;
   if (looksLikeCoverOrRendering(page) || looksLikeIndexPage(page)) return false;
   const kind = String(page.kind || "").toLowerCase();
-  const titleContext = [page.title, page.sheetId, ...(page.tokens || []).map((token) => token.text)].filter(Boolean).join(" ");
+  const titleContext = [page.title, page.sheetId, ...(page.tokens || [])
+    .filter((token) => Number(token.x) >= 58 && Number(token.y) >= 62)
+    .map((token) => token.text)].filter(Boolean).join(" ");
+  const planTitle = isPlanTitleText(titleContext);
   // Sheet number prefixes alone do not make a riser, schedule, detail, or
   // specification sheet a floor plan (e.g. E3.1/E3.2/E4.1 in 121 Madison).
-  if (["oneline", "equipment-schedule", "lighting-schedule", "device-schedule", "legend", "detail", "spec"].includes(kind)) return false;
-  if (/\b(?:electrical\s+)?riser(?:\s+diagram)?\b|\belectrical\s+schedules?\b|\belectrical\s+specifications?\b/i.test(titleContext)) return false;
+  if (["oneline", "equipment-schedule", "lighting-schedule", "device-schedule", "legend", "detail", "spec"].includes(kind) && !planTitle) return false;
+  if (!planTitle && /\b(?:electrical\s+)?riser(?:\s+diagram)?\b|\belectrical\s+schedules?\b|\belectrical\s+specifications?\b/i.test(titleContext)) return false;
   if (isNonPlanSheetKind(page.kind) || page.kind === "spec") {
     if (!(trade === "electrical" && looksLikeElectricalPlan(page))) return false;
   }
@@ -453,7 +457,11 @@ export function shouldScan(page, trade) {
     const id = page.sheetId || findSheetId(page.tokens || []);
     const fromId = tradeFromSheetId(id);
     if (fromId && fromId !== "electrical") return false;
-    return looksLikeElectricalPlan(page);
+    // OCR-classified electrical floor plans can have no extracted vectors and
+    // a garbled sheet-number token. A positive plan classification still
+    // deserves the raster pass.
+    return looksLikeElectricalPlan(page)
+      || (kind === "drawing" && page.discipline === "electrical" && /^(lighting|power)$/.test(page.planType || ""));
   }
   if (trade && !pageMatchesTrade(page, trade)) return false;
   return true;
@@ -484,6 +492,7 @@ export function shouldScanWithDictionary(page, trade, dictionary) {
   // text classifier fails; otherwise the entire takeoff silently returns zero.
   // Exclude cover/index and clearly non-plan schedules or specifications.
   const kind = String(page.kind || "").toLowerCase();
+  if (["oneline", "equipment-schedule", "lighting-schedule", "device-schedule", "legend", "detail", "spec"].includes(kind)) return false;
   if (fromId === "electrical"
     && !isNonPlanSheetKind(kind)
     && kind !== "spec"
@@ -1354,13 +1363,17 @@ export function buildAiMarks({
   projectPrototypes = [],
   timeBudgetMs = 22000,
   includePage,
+  onProgress,
+  completeScan = false,
 }) {
-  const deadline = Date.now() + Math.max(4000, Number(timeBudgetMs) || 22000);
+  // A full drawing set must not consume one shared budget: late plans used to
+  // lose every visual matching pass. The worker can finish all seeds instead.
+  let deadline = Infinity;
   const remainingMs = () => deadline - Date.now();
   const timedScan = (page, dictionary, options) => {
-    const budget = Math.max(0, Math.min(2800, remainingMs()));
+    const budget = completeScan ? Infinity : Math.max(0, Math.min(2800, remainingMs()));
     if (budget < 80) return [];
-    return scanPageByLegendGeometry(page, dictionary, { ...options, adaptive: true, timeBudgetMs: budget });
+    return scanPageByLegendGeometry(page, dictionary, { ...options, adaptive: true, timeBudgetMs: budget, ...(completeScan ? { maxSeeds: Infinity } : {}) });
   };
   const anchorIds = new Set(ANCHOR_SYMBOL_IDS[trade] || []);
   let dictionary = attachLegendGeometryPrototypes(legendDictionaryFromPages(pages, drawingSymbols, symbols, trade), pages);
@@ -1375,7 +1388,12 @@ export function buildAiMarks({
   // raster fallback could extract candidates from a sheet that this loop then
   // silently skipped, producing a completed takeoff with zero device counts.
   const scanPages = pagesIncludedInTakeoff(pagesToScan(pages, trade, dictionary), includePage);
-  for (const page of scanPages) {
+  for (const [scanIndex, page] of scanPages.entries()) {
+    deadline = completeScan ? Infinity : Date.now() + Math.max(4000, Number(timeBudgetMs) || 22000);
+    onProgress?.({ current: scanIndex + 1, total: scanPages.length, page: page.page, sheetId: page.sheetId });
+    // Paths are page-local. Keeping previous sheets in this set makes every
+    // token association slower on large plan sets.
+    usedGeometry.clear();
     const sitePlan = isSitePlanPage(page);
     const planType = pagePlanType(page);
     const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan, adaptive: true });
@@ -1642,7 +1660,11 @@ export function buildAiMarks({
         visualMatchScore: powerGlyph ? 0.85 : 0,
         // A printed type label without a measured symbol body is not a device
         // match. Keep it visible for review, but never add it to bid quantities.
-        requiresReview: !geometryAnchored || !isUsablePaintOutline(paintOutline, placed),
+        requiresReview: !geometryAnchored || !paintDeviceOutline({
+          source: "ai", type: "count", symbol: symbol.id, symbolLabel: symbol.label,
+          category: symbol.takeoffCategory || symbol.category, typeCode,
+          x: placed.x, y: placed.y, outline: paintOutline, outlineSource: resolvedOutlineSource,
+        }),
       });
       counts.push(mark);
       seen.push({ ...mark, tagX: token.x, tagY: token.y });
@@ -1934,6 +1956,7 @@ export function buildAiMarks({
         planType,
         occupied: seen.filter((item) => item.sheet === page.page),
         deadline,
+        completeScan,
       })
       : [];
     for (const visual of recoveryHits) {
@@ -2019,7 +2042,24 @@ export function buildAiMarks({
         existing.detectionSources = [...new Set([...(existing.detectionSources || []), "raster"])];
         existing.visualMatchScore = Math.max(Number(existing.visualMatchScore) || 0, visual.score);
         const rasterCode = String(visual.entry?.code || "").toUpperCase();
-        if (rasterCode && existing.typeCode && rasterCode !== existing.typeCode && !isReviewOnlyMark(existing)) {
+        const codeMatches = compactLegendCode(rasterCode) === compactLegendCode(existing.typeCode);
+        // A text-only placeholder shouldn't block a later measured raster
+        // match. Preserve the typed identity and keep raster-only evidence in
+        // review until the estimator verifies the actual symbol.
+        if (codeMatches && visual.score >= 0.9 && !visual.ambiguous
+          && (!existing.outline || existing.outlineSource === "text")
+          && paintOutline?.source === "raster"
+          && isUsablePaintOutline(paintOutline, placed, 2.3)) {
+          Object.assign(existing, attachDetectionRecord({
+            ...existing, outline: paintOutline, outlineSource: "raster",
+            matchedFrom: "raster", confidence: "medium", reviewStatus: "pending",
+          }, {
+            geometry, symbolBodyLocation: placed, labelLocation: existing.labelLocation,
+            circuitTagLocation: existing.circuitTagLocation, detectionSources: existing.detectionSources,
+            visualMatchScore: visual.score, legendMatchScore: visual.score,
+            requiresReview: true, reviewReason: "raster-only",
+          }));
+        } else if (rasterCode && !codeMatches && existing.typeCode && !isReviewOnlyMark(existing)) {
           existing.requiresReview = true;
           existing.detectionAmbiguous = true;
           existing.reviewReason = existing.reviewReason || "detector-disagreement";
@@ -2105,7 +2145,7 @@ export function buildAiMarks({
     keepLabeledSpecialtyMarks(dedupePhysicalSymbols(counts), pages),
     pages,
   );
-  validatedCounts = addMissingSpecialtyTokenReviewMarks(validatedCounts, pages, {
+  validatedCounts = addMissingSpecialtyTokenReviewMarks(validatedCounts, scanPages, {
     trade,
     color,
     symbols: matchSymbols,
@@ -2149,7 +2189,7 @@ export function buildAiMarks({
   const callouts = findConduitRunCallouts(pages, trade, dictionary);
   conduits.push(...applyConduitCallouts(conduits, callouts, anchors, conduits.length, trade, color));
   const cap = Math.max(1, Number(maxHomeruns) || DEFAULT_MAX_HOMERUNS);
-  const pageKinds = Object.fromEntries((pages || []).filter((page) => page?.page).map((page) => [page.page, page.kind]));
+  const pageKinds = Object.fromEntries((pages || []).filter((page) => page?.page).map((page) => [page.page, scanPages.includes(page) ? "drawing" : page.kind]));
   const noteMarks = notesToMarks(extractSheetNotes(pages, trade), trade);
   const coloredMarks = applyDeviceTypeColors([
     ...validatedCounts.map(({ anchor, ...mark }) => mark),
@@ -2187,8 +2227,9 @@ export function buildAiMarks({
   const sheetDiagnostics = (pages || []).map((page) => {
     const scanned = scannedPageNumbers.has(page.page);
     const pageMarks = validatedCounts.filter((mark) => Number(mark.sheet) === Number(page.page));
-    const acceptedDevices = pageMarks.filter((mark) => !mark.anchor && !isReviewOnlyMark(mark)).length;
-    const reviewCandidates = pageMarks.filter(isReviewOnlyMark).length;
+    const acceptedDevices = pageMarks.filter((mark) => isPersistedPlanDetection(mark, pageKinds)).length;
+    const reviewCandidates = pageMarks.filter((mark) => !isPersistedPlanDetection(mark, pageKinds)).length;
+    const typedWithoutOutline = pageMarks.filter((mark) => !isReviewOnlyMark(mark) && !paintDeviceOutline(mark)).length;
     const rasterCandidates = rasterCandidatesFromPage(page).length;
     const legendTargets = searchManifest.sheets.find((sheet) => Number(sheet.page) === Number(page.page))?.symbols?.length || 0;
     const status = !scanned ? "not-scanned"
@@ -2206,8 +2247,11 @@ export function buildAiMarks({
       textTokens: (page.tokens || []).length,
       vectorPaths: (page.paths || []).length,
       rasterCandidates,
+      geometryError: page.geometryError || "",
+      rasterError: page.rasterError || "",
       legendTargets,
       acceptedDevices,
+      typedWithoutOutline,
       reviewCandidates,
       status,
     };
@@ -2218,7 +2262,7 @@ export function buildAiMarks({
       ? `AI ${trade} takeoff: ${persistedCount} devices from the drawing${legendHits ? ` (${legendHits} matched from the legend)` : ""}, ${conduits.length} conduit runs on ${trade} sheets showing run count and path, max ${cap} homeruns per conduit.${skipNote}`
       : `No ${trade} symbols were found on ${trade} sheets.${skipNote || " Counts stay empty until that trade is labeled on the sheets."}`,
     deviceCount: persistedCount,
-    reviewCount: validatedCounts.filter(isReviewOnlyMark).length,
+    reviewCount: validatedCounts.filter((mark) => !isPersistedPlanDetection(mark, pageKinds)).length,
     conduitCount: conduits.length,
     noteCount: noteMarks.length,
     skippedSheets,

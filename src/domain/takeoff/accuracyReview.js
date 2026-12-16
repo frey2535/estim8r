@@ -197,11 +197,12 @@ function clamp(value, min, max) {
 }
 
 function reviewDecisionFields(mark, status) {
-  if (status !== "accepted") return { ...mark, reviewStatus: status };
+  if (status !== "accepted") return { ...mark, reviewStatus: status, reviewedByUser: true };
   const knownType = Boolean(deviceTypeKey(mark));
   return {
     ...mark,
     reviewStatus: "accepted",
+    reviewedByUser: true,
     requiresReview: false,
     reviewReason: "",
     layer: knownType ? "device" : mark.layer,

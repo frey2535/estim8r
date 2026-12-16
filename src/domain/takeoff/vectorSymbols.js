@@ -441,32 +441,50 @@ export function sheetGeometryFromConstructedPaths(entries, toPagePct) {
  * @param {any} entries
  * @param {any} toPagePct
  */
+// PDF CAD exports may paint dozens of disconnected symbols in a single
+// constructPath. The size test must apply to each disconnected subpath, not
+// the bounding box of the entire sheet-wide compound path.
+export function splitDrawOps(data) {
+  const result = [];
+  let current = [];
+  const arity = [2, 2, 6, 4, 0];
+  for (let offset = 0; offset < (data?.length || 0);) {
+    const op = data[offset];
+    const n = arity[op];
+    if (n == null || offset + n >= data.length) break;
+    if (op === DRAW_MOVE && current.length) { result.push(current); current = []; }
+    for (let index = 0; index <= n; index += 1) current.push(data[offset + index]);
+    offset += n + 1;
+  }
+  if (current.length) result.push(current);
+  return result;
+}
+
 export function candidatesFromConstructedPaths(entries, toPagePct) {
   const raw = [];
   for (const entry of entries || []) {
     const ctm = entry.ctm || IDENTITY;
-    const parsed = parseDrawOps(entry.drawOps);
-    const pagePoints = parsed.points.map((point) => {
+    const toPoints = (points) => points.map((point) => {
       const pdf = applyCtm(ctm, point.x, point.y);
-      const page = toPagePct(pdf.x, pdf.y);
-      return { ...page, curve: point.curve };
+      return { ...toPagePct(pdf.x, pdf.y), curve: point.curve };
     });
-    const extentPoints = parsed.hasCurves
-      ? drawOpsExtentPoints(entry.drawOps).map((point) => {
-        const pdf = applyCtm(ctm, point.x, point.y);
-        return toPagePct(pdf.x, pdf.y);
-      })
-      : pagePoints;
-    let bounds = boundsOfPoints(extentPoints);
-    if (!bounds && entry.minMax && entry.minMax.length >= 4) {
-      bounds = transformedMinMaxBounds(entry.minMax, ctm, toPagePct);
+    const candidate = (data, minMax) => {
+      const parsed = parseDrawOps(data);
+      const pagePoints = toPoints(parsed.points);
+      const extentPoints = parsed.hasCurves ? toPoints(drawOpsExtentPoints(data)) : pagePoints;
+      const bounds = boundsOfPoints(extentPoints) || (minMax ? transformedMinMaxBounds(minMax, ctm, toPagePct) : null);
+      if (!isSymbolSized(bounds)) return null;
+      return toCandidate(classifySymbolGeometry(pagePoints.length ? pagePoints : rectPoints(bounds), bounds, { hasCurves: parsed.hasCurves }));
+    };
+    const whole = candidate(entry.drawOps, entry.minMax);
+    if (whole) raw.push(whole);
+    else {
+      const groups = splitDrawOps(entry.drawOps);
+      if (groups.length > 1) for (const group of groups) {
+        const part = candidate(group, null);
+        if (part) raw.push(part);
+      }
     }
-    if (!isSymbolSized(bounds)) continue;
-    const geometry = classifySymbolGeometry(pagePoints.length ? pagePoints : rectPoints(bounds), bounds, {
-      hasCurves: parsed.hasCurves,
-    });
-    const candidate = toCandidate(geometry);
-    if (candidate) raw.push(candidate);
   }
   return mergeOverlappingCandidates(raw);
 }
@@ -502,10 +520,23 @@ export function iou(a, b) {
 export function mergeOverlappingCandidates(candidates = []) {
   const list = [...candidates].sort((a, b) => (a.w * a.h) - (b.w * b.h));
   const kept = [];
+  const buckets = new Map();
+  const cell = 2;
+  const cellsFor = (item) => {
+    const keys = [];
+    for (let x = Math.floor((item.cx - item.w / 2) / cell); x <= Math.floor((item.cx + item.w / 2) / cell); x += 1) {
+      for (let y = Math.floor((item.cy - item.h / 2) / cell); y <= Math.floor((item.cy + item.h / 2) / cell); y += 1) keys.push(`${x}:${y}`);
+    }
+    return keys;
+  };
   for (const item of list) {
-    const overlap = kept.find((other) => iou(item, other) >= OVERLAP_IOU);
-    if (overlap) continue;
+    const keys = cellsFor(item);
+    if (keys.some((key) => (buckets.get(key) || []).some((other) => iou(item, other) >= OVERLAP_IOU))) continue;
     kept.push(item);
+    for (const key of keys) {
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(item);
+    }
   }
   return kept;
 }

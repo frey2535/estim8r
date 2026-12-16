@@ -32,6 +32,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Background recognition and actual count/paint regression
+        run: node src/domain/takeoff/workerRecognition.test.js
       - name: Takeoff upgrade categories
         run: node src/domain/takeoff/takeoffUpgrade.test.js
       - name: Pottsville labeled OS/WP accuracy

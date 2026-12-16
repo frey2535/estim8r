@@ -4,6 +4,38 @@ export const DEFAULT_REPO = "https://github.com/frey2535/estim8r";
 // account default, and a third-party default is billed from prepaid credit.
 export const SUBSCRIPTION_MODEL = { id: "composer-2.5" };
 
+const LIVENESS_PATTERNS = [
+  /^are you (still )?working(\s+now)?[?.!]*$/i,
+  /^is (it |work mode )?working(\s+now)?[?.!]*$/i,
+  /^work mode (check|ping|test)[?.!]*$/i,
+  /^(hello|hi|hey)[?,!.\s]*(are you (there|working))?$/i,
+];
+
+/**
+ * Owner messages that only check whether work mode is reachable.
+ * @param {unknown} value
+ */
+export function isWorkModeLivenessMessage(value) {
+  const text = String(value || "").trim().replace(/\s+/g, " ");
+  if (!text || text.length > 120) return false;
+  return LIVENESS_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+/**
+ * Immediate answer for a liveness check (no Cursor agent run).
+ * @param {{ configured?: boolean }} input
+ */
+export function workModeLivenessAnswer(input = {}) {
+  if (input.configured === false) {
+    return "Work mode is not configured on the server (missing CURSOR_API_KEY). No coding agent was started.";
+  }
+  return [
+    "Yes — work mode is connected and ready.",
+    "Composer 2.5 (weekly subscription pool) is used for coding runs.",
+    "Describe what Estim8r should fix and I will inspect the repository and open a pull request.",
+  ].join(" ");
+}
+
 export const ACTIVE_STATUSES = new Set([
   "CREATING",
   "RUNNING",
@@ -182,6 +214,9 @@ export function cursorErrorMessage(status, body) {
   const safeCode = /^[a-z0-9_-]{1,80}$/i.test(raw) ? raw : "";
   if (status === 401 || status === 403) {
     return "Cursor API key was rejected. Check CURSOR_API_KEY on the owner-agent-chat function.";
+  }
+  if (status === 402 || safeCode === "payment_required") {
+    return "Cursor rejected the request for insufficient prepaid credit. Work mode uses Composer 2.5 from the weekly subscription pool; verify the API key account and billing.";
   }
   if (safeCode === "usage_limit_exceeded") {
     return "Cursor blocked this launch before it could draw the weekly subscription pool. The API key's prepaid credit balance is what that check reads.";

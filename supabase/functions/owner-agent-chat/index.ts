@@ -9,10 +9,12 @@ import {
   followUpBody,
   isAgentId,
   isRunId,
+  isWorkModeLivenessMessage,
   publicAgentView,
   resolveWorkRepo,
   runFromCursorBody,
   steerBody,
+  workModeLivenessAnswer,
 } from "./workMode.js";
 
 const headers = {
@@ -79,6 +81,15 @@ Deno.serve(async (request) => {
 
     const question = typeof payload.message === "string" ? payload.message.trim().slice(0, 4000) : "";
     if (!question) return json(400, { error: "Message required" });
+
+    if (isWorkModeLivenessMessage(question)) {
+      if (agentId && runId) {
+        return await statusResponse(apiKey, repo, agentId, runId);
+      }
+      const answer = workModeLivenessAnswer({ configured: Boolean(apiKey) });
+      return json(200, { mode: "work", agentId: "", runId: "", status: "READY", url: "", result: "", prUrl: "", answer });
+    }
+
     const history = Array.isArray(payload.history) ? payload.history.slice(-8)
       .filter((item) => item && (item.role === "user" || item.role === "assistant") && typeof item.text === "string")
       .map((item) => ({ role: item.role, content: item.text.slice(0, 2000) })) : [];

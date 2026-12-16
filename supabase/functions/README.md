@@ -9,9 +9,11 @@ Required secrets:
 - `CURSOR_API_KEY` — Cursor user or service-account API key
 - `ESTIM8R_AGENT_OWNER_EMAILS` — comma-separated owner emails allowed to start work mode
 
+The Edge Function secrets page stores these values. It does not publish function code. A push to `main` that changes `supabase/functions/owner-agent-chat/` runs `.github/workflows/deploy-owner-agent.yml`, which deploys this function with the repository secret `SUPABASE_ACCESS_TOKEN`.
+
 ```bash
 supabase secrets set CURSOR_API_KEY=... ESTIM8R_AGENT_OWNER_EMAILS=owner@example.com --project-ref gqdxvctvufalunaaopyj
-supabase functions deploy owner-agent-chat --project-ref gqdxvctvufalunaaopyj
+supabase functions deploy owner-agent-chat --project-ref gqdxvctvufalunaaopyj --use-api
 ```
 
 ## `search-supplier-catalog`

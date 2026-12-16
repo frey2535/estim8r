@@ -1362,18 +1362,28 @@ export function buildAiMarks({
   color = "#2563eb",
   projectPrototypes = [],
   timeBudgetMs = 22000,
+  maxPageScanMs = 22000,
   includePage,
   onProgress,
   completeScan = false,
 }) {
   // A full drawing set must not consume one shared budget: late plans used to
-  // lose every visual matching pass. The worker can finish all seeds instead.
+  // lose every visual matching pass. Each plan sheet gets its own scan cap.
   let deadline = Infinity;
+  const perPageCap = Math.max(6000, Number(maxPageScanMs) || 16000);
   const remainingMs = () => deadline - Date.now();
   const timedScan = (page, dictionary, options) => {
-    const budget = completeScan ? Infinity : Math.max(0, Math.min(2800, remainingMs()));
+    const budget = completeScan
+      ? Math.max(0, Math.min(perPageCap, remainingMs()))
+      : Math.max(0, Math.min(2800, remainingMs()));
     if (budget < 80) return [];
-    return scanPageByLegendGeometry(page, dictionary, { ...options, adaptive: true, timeBudgetMs: budget, ...(completeScan ? { maxSeeds: Infinity } : {}) });
+    const maxSeeds = completeScan ? 4800 : undefined;
+    return scanPageByLegendGeometry(page, dictionary, {
+      ...options,
+      adaptive: true,
+      timeBudgetMs: budget,
+      ...(maxSeeds ? { maxSeeds } : {}),
+    });
   };
   const dictionaryForPlan = (dict, planType) => {
     if (trade !== "electrical" || !planType) return dict;
@@ -1394,7 +1404,9 @@ export function buildAiMarks({
   // silently skipped, producing a completed takeoff with zero device counts.
   const scanPages = pagesIncludedInTakeoff(pagesToScan(pages, trade, dictionary), includePage);
   for (const [scanIndex, page] of scanPages.entries()) {
-    deadline = completeScan ? Infinity : Date.now() + Math.max(4000, Number(timeBudgetMs) || 22000);
+    deadline = completeScan
+      ? Date.now() + perPageCap
+      : Date.now() + Math.max(4000, Number(timeBudgetMs) || 22000);
     onProgress?.({ current: scanIndex + 1, total: scanPages.length, page: page.page, sheetId: page.sheetId });
     // Paths are page-local. Keeping previous sheets in this set makes every
     // token association slower on large plan sets.

@@ -34,16 +34,16 @@ export function shouldPromptForRemoteSha(currentSha, remoteSha) {
 /**
  * @param {Record<string, any>} currentSha
  */
-export function decideUpdatePrompt({ currentSha, remoteSha, appliedSha, force = false, promptedSha = "" } = {}) {
+export function decideUpdatePrompt({ currentSha, remoteSha, appliedSha: _appliedSha, force = false, promptedSha = "" } = {}) {
+  void _appliedSha;
   const current = String(currentSha || "").trim();
   const remote = String(remoteSha || "").trim();
   if (shouldPromptForRemoteSha(current, remote)) {
     if (remote === promptedSha) return { prompt: false, targetSha: "", reason: "" };
     return { prompt: true, targetSha: remote, reason: "newer-build" };
   }
-  const announce = Boolean(force || (current && current !== "local" && !current.startsWith("%ESTIM8R") && appliedSha !== current));
-  if (announce && promptedSha !== current) {
-    return { prompt: true, targetSha: current || remote || "latest", reason: force ? "forced" : "this-build" };
+  if (force && promptedSha !== (current || remote)) {
+    return { prompt: true, targetSha: current || remote || "latest", reason: "forced" };
   }
   return { prompt: false, targetSha: "", reason: "" };
 }

@@ -4,6 +4,7 @@ import {
   describeAuthError,
   hasAuthCallbackParams,
   hasAuthCode,
+  isSignedOutAuthError,
   readAuthCallbackError,
   supabaseCallbackUrl,
   trimAuthUrl,
@@ -44,6 +45,8 @@ assert(
   "read oauth error from the callback url",
 );
 assert(hasAuthCode("?code=abc&state=xyz"), "pkce code is detected");
+assert(isSignedOutAuthError(new Error("Auth session missing!")), "missing session is signed out, not a login failure");
+assert(!isSignedOutAuthError(new Error("Invalid login credentials")), "bad password stays a real error");
 assert(hasAuthCallbackParams("?error=redirect_uri_mismatch"), "google mismatch is a callback param");
 assert(
   authCallbackSearch("?code=abc&state=xyz&utm=1", "") === "?code=abc&state=xyz",

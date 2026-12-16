@@ -45,6 +45,22 @@ export function authRedirectUrl(path = "/", location = globalThis.location, base
  * @param {any} search
  * @param {any} hash
  */
+/**
+ * A missing session is the signed-out state. Supabase reports it as
+ * "Auth session missing!" without a 401, which must not become a login error.
+ * @param {any} error
+ */
+export function isSignedOutAuthError(error) {
+  if (!error) return false;
+  if (error.status === 401) return true;
+  const message = String(error.message || error);
+  return /auth session missing|session missing|authentication required/i.test(message);
+}
+
+/**
+ * @param {any} search
+ * @param {any} hash
+ */
 export function readAuthCallbackError(search = "", hash = "") {
   const { query, fragment } = locationParts(search, hash);
   const error = query.get("error") || fragment.get("error") || "";

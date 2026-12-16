@@ -32,7 +32,7 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
   const location = useLocation();
   const { isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth, entitlementChecked, hasProductAccess, user } = useAuth();
   const callbackError = readAuthCallbackError(location.search, location.hash);
-  const awaitingGoogle = hasAuthCode(location.search, location.hash) && !isAuthenticated && !callbackError;
+  const awaitingGoogle = hasAuthCode(location.search, location.hash) && !isAuthenticated && !callbackError && !authChecked;
 
   useEffect(() => {
     if (!authChecked && !isLoadingAuth) checkUserAuth();

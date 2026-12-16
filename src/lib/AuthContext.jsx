@@ -6,7 +6,7 @@ import { applyPlatformIdentity, hasPlatformAccess } from "@/lib/platformIdentity
 import { persistBuildrCompanyId } from "@/lib/buildrCompany";
 import { clearBuildrFamilyAccess, hasBuildrCompanyGrant, readBuildrFamilyAccess } from "@/lib/buildrFamilyAccess";
 import { localFallbackIdentity, readLocalEmailOverride } from "@/lib/ownerCursorChat";
-import { describeAuthError, hasAuthCode, readAuthCallbackError, waitForAuthCallbackSession } from "@/lib/authRedirect";
+import { describeAuthError, hasAuthCode, isSignedOutAuthError, readAuthCallbackError, waitForAuthCallbackSession } from "@/lib/authRedirect";
 import { isDrawingPickerOpen } from "@/domain/takeoff/drawingUpload";
 
 /** @type {React.Context<any>} */
@@ -98,7 +98,7 @@ export const AuthProvider = ({ children }) => {
         setEntitlementChecked(true);
       }
     } catch (error) {
-      const signedOut = error?.status === 401;
+      const signedOut = isSignedOutAuthError(error);
       if (silent && !signedOut) {
         console.error("Estim8r silent auth refresh failed", error);
         return;

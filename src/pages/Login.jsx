@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { LogIn, Mail, Lock, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export default function Login({ platformOwner = false }) {
-  const { isAuthenticated, user, checkAppState } = useAuth();
+  const { isAuthenticated, user, checkAppState, authChecked, authError, isLoadingAuth } = useAuth();
   const location = useLocation();
   const [email, setEmail] = useState(() => {
     if (platformOwner) return PLATFORM_OWNER_EMAIL;
@@ -29,10 +29,21 @@ export default function Login({ platformOwner = false }) {
     return "";
   });
   const [busy, setBusy] = useState(false);
-  const finishingGoogle = typeof window !== "undefined"
-    && hasAuthCode(window.location.search, window.location.hash)
-    && !error
-    && !isAuthenticated;
+  const codeInUrl = typeof window !== "undefined"
+    && hasAuthCode(window.location.search, window.location.hash);
+  const finishingGoogle = codeInUrl && !error && !isAuthenticated && (!authChecked || isLoadingAuth);
+
+  useEffect(() => {
+    if (!authChecked || isLoadingAuth || isAuthenticated || !codeInUrl || error) return;
+    const message = authError
+      ? describeAuthError(authError, { google: true })
+      : "Google sign-in did not finish. Try Sign in with Google again.";
+    setError(message);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("code");
+    url.searchParams.delete("state");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [authChecked, isLoadingAuth, isAuthenticated, codeInUrl, error, authError]);
   const fromBuildr = new URLSearchParams(location.search).get("from") === "buildr";
   if (isAuthenticated) return <Navigate to={isPlatformStaff(user) && !fromBuildr ? "/admin" : "/"} replace />;
 
@@ -43,7 +54,17 @@ export default function Login({ platformOwner = false }) {
     try {
       if (isProductionAuthMisconfigured) throw new Error("Production authentication is not configured on this build.");
       const signInEmail = platformOwner ? PLATFORM_OWNER_EMAIL : email;
-      await base44.auth.loginViaEmailPassword(signInEmail, password);
+      let deadline;
+      try {
+        await Promise.race([
+          base44.auth.loginViaEmailPassword(signInEmail, password),
+          new Promise((_, reject) => {
+            deadline = window.setTimeout(() => reject(new Error("Sign-in took too long. Check the connection and try again.")), 20000);
+          }),
+        ]);
+      } finally {
+        window.clearTimeout(deadline);
+      }
       await checkAppState();
     } catch (err) {
       setError(describeAuthError(err));

@@ -35,8 +35,8 @@ assert(
   "matching live and running SHA stays quiet",
 );
 assert(
-  decideUpdatePrompt({ currentSha: "same", remoteSha: "same", appliedSha: "" }).reason === "this-build",
-  "unapplied current build still announces",
+  decideUpdatePrompt({ currentSha: "same", remoteSha: "same", appliedSha: "" }).prompt === false,
+  "the build already running does not cover sign-in with an update dialog",
 );
 assert(
   decideUpdatePrompt({ currentSha: "oldsha", remoteSha: "newsha", promptedSha: "newsha" }).prompt === false,

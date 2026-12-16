@@ -28,7 +28,17 @@ export default function GoogleSignInButton({ className, compact = false }) {
     setBusy(true);
     try {
       if (isProductionAuthMisconfigured) throw new Error("Production authentication is not configured on this build.");
-      await base44.auth.loginWithGoogle();
+      let deadline;
+      try {
+        await Promise.race([
+          base44.auth.loginWithGoogle(),
+          new Promise((_, reject) => {
+            deadline = window.setTimeout(() => reject(new Error("Google did not open. Try again.")), 15000);
+          }),
+        ]);
+      } finally {
+        window.clearTimeout(deadline);
+      }
     } catch (err) {
       const message = describeAuthError(err, { google: true });
       setError(message);

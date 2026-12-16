@@ -975,6 +975,7 @@ export function entryFamily(entry) {
   // Ceiling / bay fans are lighting fixtures. The word "fan" used to dump them
   // into the power family, so F2 painted and hovered on receptacles.
   if (/ceiling\s*fan|bay\s*fan|fanimation|paddle\s*fan/i.test(blob)) return "lighting";
+  if (/^F$/i.test(code) && /outdoor|pendant/i.test(blob)) return "lighting";
   if (/^OS$/i.test(code) || /occupanc|vacanc/i.test(blob)) return "lighting";
   if (/^F\d/i.test(code) && !/recept|gfi|exhaust|vent/i.test(blob)) return "lighting";
   if (/lighting|downlight|troffer|can light|fixture/i.test(blob) && !/recept|gfi|switch/i.test(blob)) return "lighting";
@@ -1389,8 +1390,8 @@ export function recoverMissedLegendSymbols(page, dictionary, options = {}) {
       strictSize: true,
       occupyRadius: 0.24,
       occupied: [...occupied, ...recovered.map((hit) => ({ x: hit.geometry.cx, y: hit.geometry.cy }))],
-      timeBudgetMs: options.completeScan ? Infinity : Math.min(4500, remaining),
-      maxSeeds: options.completeScan ? Infinity : 2200,
+      timeBudgetMs: options.completeScan ? Math.min(20000, Math.max(200, remaining)) : Math.min(4500, remaining),
+      maxSeeds: options.completeScan ? 4800 : 2200,
       allowSlash: true,
       keepSeedBody: true,
       allowCrossFamilyReview: true,

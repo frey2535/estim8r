@@ -29,7 +29,7 @@ import { orthogonalizePolyline } from "./ortho.js";
 import { attachConfirmedGeometryPrototypes, attachFragmentPrototypes, attachLegendGeometryPrototypes, attachPowerGlyphPrototypes, attachProjectPrototypes, entryFamily, findNearbyOccupancyGlyph, findNearbyReceptacleGlyph, isEmergencyHatch, isHatchedFixture, isHatchTickCluster, looksLikeHexNoteGlyph, looksLikeOccupancyGlyph, nearbyLegendEntry, paintableGlyphOutline, recoverMissedLegendSymbols, scanPageByLegendGeometry, scanUnlabeledPowerGlyphs, snapToEntryPrototype, symbolBodyOutline } from "./legendGeometry.js";
 import { matchRasterToLegend, rasterCandidatesFromPage } from "./rasterSymbols.js";
 import { ANCHOR_SYMBOL_IDS, DEFAULT_MAX_HOMERUNS } from "./trades.js";
-import { buildTradeSearchManifest } from "./searchManifest.js";
+import { buildTradeSearchManifest, legendEntryAppliesToPlan } from "./searchManifest.js";
 import { dedupePhysicalSymbols } from "./takeoffQuality.js";
 import { pagesIncludedInTakeoff } from "./interactiveSheet.js";
 
@@ -1362,18 +1362,33 @@ export function buildAiMarks({
   color = "#2563eb",
   projectPrototypes = [],
   timeBudgetMs = 22000,
+  maxPageScanMs = 22000,
   includePage,
   onProgress,
   completeScan = false,
 }) {
   // A full drawing set must not consume one shared budget: late plans used to
-  // lose every visual matching pass. The worker can finish all seeds instead.
+  // lose every visual matching pass. Each plan sheet gets its own scan cap.
   let deadline = Infinity;
+  const perPageCap = Math.max(6000, Number(maxPageScanMs) || 16000);
   const remainingMs = () => deadline - Date.now();
   const timedScan = (page, dictionary, options) => {
-    const budget = completeScan ? Infinity : Math.max(0, Math.min(2800, remainingMs()));
+    const budget = completeScan
+      ? Math.max(0, Math.min(perPageCap, remainingMs()))
+      : Math.max(0, Math.min(2800, remainingMs()));
     if (budget < 80) return [];
-    return scanPageByLegendGeometry(page, dictionary, { ...options, adaptive: true, timeBudgetMs: budget, ...(completeScan ? { maxSeeds: Infinity } : {}) });
+    const maxSeeds = completeScan ? 4800 : undefined;
+    return scanPageByLegendGeometry(page, dictionary, {
+      ...options,
+      adaptive: true,
+      timeBudgetMs: budget,
+      ...(maxSeeds ? { maxSeeds } : {}),
+    });
+  };
+  const dictionaryForPlan = (dict, planType) => {
+    if (trade !== "electrical" || !planType) return dict;
+    const entries = (dict?.entries || []).filter((entry) => legendEntryAppliesToPlan(entry, trade, planType));
+    return entries.length ? { ...dict, entries } : dict;
   };
   const anchorIds = new Set(ANCHOR_SYMBOL_IDS[trade] || []);
   let dictionary = attachLegendGeometryPrototypes(legendDictionaryFromPages(pages, drawingSymbols, symbols, trade), pages);
@@ -1389,21 +1404,25 @@ export function buildAiMarks({
   // silently skipped, producing a completed takeoff with zero device counts.
   const scanPages = pagesIncludedInTakeoff(pagesToScan(pages, trade, dictionary), includePage);
   for (const [scanIndex, page] of scanPages.entries()) {
-    deadline = completeScan ? Infinity : Date.now() + Math.max(4000, Number(timeBudgetMs) || 22000);
+    deadline = completeScan
+      ? Date.now() + perPageCap
+      : Date.now() + Math.max(4000, Number(timeBudgetMs) || 22000);
     onProgress?.({ current: scanIndex + 1, total: scanPages.length, page: page.page, sheetId: page.sheetId });
     // Paths are page-local. Keeping previous sheets in this set makes every
     // token association slower on large plan sets.
     usedGeometry.clear();
     const sitePlan = isSitePlanPage(page);
     const planType = pagePlanType(page);
+    const pageDictionary = dictionaryForPlan(dictionary, planType);
     const pageCandidates = collectMatchCandidates(page, { planType, paths: page.paths || [], sitePlan, adaptive: true });
     const hits = [];
     for (const token of pageCandidates) {
       // The extracted project legend is the source of truth. Do not let a
       // generic catalog synonym turn unrelated printed text into a counted
       // device merely because it resembles a known electrical abbreviation.
-      const legendEntry = legendEntryForPrintedToken(token, dictionary);
+      const legendEntry = legendEntryForPrintedToken(token, pageDictionary);
       if (!legendEntry) continue;
+      if (trade === "electrical" && planType && !legendEntryAppliesToPlan(legendEntry, trade, planType)) continue;
       const catalogMatch = matchTradeSymbol(token.text, matchSymbols, aliases, {
         sectionContext: token.sectionContext,
         nearbyText: token.nearbyText,
@@ -1675,7 +1694,7 @@ export function buildAiMarks({
     // Visual legend pass: detect repeated graphical symbols even when the plan has
     // no adjacent type text. This is required for power receptacles and many light
     // fixtures whose only identity is their legend geometry.
-    const visualHits = timedScan(page, dictionary, {
+    const visualHits = timedScan(page, pageDictionary, {
       planType,
       threshold: 0.74,
       strictSize: false,
@@ -1712,13 +1731,14 @@ export function buildAiMarks({
     if (planType === "power") dictionary = attachPowerGlyphPrototypes(dictionary, pageCounts, page);
     dictionary = attachConfirmedGeometryPrototypes(dictionary, pageCounts);
     dictionary = attachFragmentPrototypes(dictionary, pageCounts, page);
+    const scanDictionary = dictionaryForPlan(dictionary, planType);
     const occupied = seen.filter((item) => (
       item.sheet === page.page
       && (planType !== "lighting" || !isReviewOnlyMark(item))
     ));
     const twinHits = planType === "power" ? [] : timedScan(page, {
-      ...dictionary,
-      entries: (dictionary.entries || []).filter((entry) => /^\d{1,2}e?$/i.test(entry.code || "") && /2x4|troffer/i.test(entry.symbol?.label || "")),
+      ...scanDictionary,
+      entries: (scanDictionary.entries || []).filter((entry) => /^\d{1,2}e?$/i.test(entry.code || "") && /2x4|troffer/i.test(entry.symbol?.label || "")),
     }, {
       planType,
       threshold: 0.80,
@@ -1737,7 +1757,7 @@ export function buildAiMarks({
     // follows with keepSeedBody so 1 vs 1E can still settle when the generic
     // pass left a gap — distKey now keys by type code so both twins compete.
     const unlabeledHits = [
-      ...timedScan(page, dictionary, {
+      ...timedScan(page, scanDictionary, {
         planType,
         threshold: 0.9,
         strictSize: true,
@@ -1913,7 +1933,7 @@ export function buildAiMarks({
     }
     // Keep mid-confidence visual hits as UNKNOWN/REVIEW instead of deleting them.
     // Chrome, hex notes, hatch ticks, and title-block stamps stay dropped.
-    const reviewHits = timedScan(page, dictionary, {
+    const reviewHits = timedScan(page, scanDictionary, {
       planType,
       threshold: REVIEW_VISUAL_THRESHOLD,
       occupyRadius: 0.34,
@@ -1952,7 +1972,7 @@ export function buildAiMarks({
     // after normal detection has established prototypes. This catches repeated
     // symbols that were skipped by the global competition/deduplication pass.
     const recoveryHits = remainingMs() > 200
-      ? recoverMissedLegendSymbols(page, dictionary, {
+      ? recoverMissedLegendSymbols(page, scanDictionary, {
         planType,
         occupied: seen.filter((item) => item.sheet === page.page),
         deadline,

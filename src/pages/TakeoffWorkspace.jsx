@@ -1673,7 +1673,7 @@ export default function TakeoffWorkspace() {
       const runMatcher = () => job.worker.run("scan", {
         pages: scanInput(),
         completeScan: true,
-        maxPageScanMs: 16000,
+        maxPageScanMs: 22000,
         trade,
         symbols: scanPalette.symbols,
         drawingSymbols: scanPalette.fromDrawing,

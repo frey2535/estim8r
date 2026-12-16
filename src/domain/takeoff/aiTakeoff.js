@@ -1362,7 +1362,7 @@ export function buildAiMarks({
   color = "#2563eb",
   projectPrototypes = [],
   timeBudgetMs = 22000,
-  maxPageScanMs = 16000,
+  maxPageScanMs = 22000,
   includePage,
   onProgress,
   completeScan = false,
@@ -1377,7 +1377,7 @@ export function buildAiMarks({
       ? Math.max(0, Math.min(perPageCap, remainingMs()))
       : Math.max(0, Math.min(2800, remainingMs()));
     if (budget < 80) return [];
-    const maxSeeds = completeScan ? 3500 : undefined;
+    const maxSeeds = completeScan ? 4800 : undefined;
     return scanPageByLegendGeometry(page, dictionary, {
       ...options,
       adaptive: true,

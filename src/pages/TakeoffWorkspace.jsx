@@ -955,6 +955,7 @@ export default function TakeoffWorkspace() {
           includeRaster: false,
           worker,
           signal: controller.signal,
+          trade: tradeRef.current,
           onPageText: (page) => extractedPages.push(page),
           onProgress: (current, total) => {
             if (aiRunRef.current) setStatus(`AI reading sheet ${current} of ${total}…`);
@@ -1672,6 +1673,7 @@ export default function TakeoffWorkspace() {
       const runMatcher = () => job.worker.run("scan", {
         pages: scanInput(),
         completeScan: true,
+        maxPageScanMs: 16000,
         trade,
         symbols: scanPalette.symbols,
         drawingSymbols: scanPalette.fromDrawing,

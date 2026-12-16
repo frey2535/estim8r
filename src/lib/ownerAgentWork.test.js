@@ -4,6 +4,7 @@ import {
   agentOwnsEstim8r,
   buildWorkPrompt,
   createAgentBody,
+  SUBSCRIPTION_MODEL,
   cursorErrorMessage,
   followUpBody,
   isAgentId,
@@ -37,11 +38,13 @@ const body = createAgentBody({
   repo: "https://github.com/evil/other",
   name: "Estim8r: Takeoff marks are missing",
 });
+assert(body.model.id === SUBSCRIPTION_MODEL.id, "create bills the weekly subscription model");
 assert(body.mode === "agent", "create uses agent work mode, not plan mode");
 assert(body.autoCreatePR === true, "create opens a pull request");
 assert(body.repos[0].url === "https://github.com/frey2535/estim8r", "caller cannot retarget the repository");
 assert(body.repos[0].startingRef === "main", "work starts from main");
 assert(resolveWorkRepo("https://github.com/frey2535/estim8r/") === "https://github.com/frey2535/estim8r", "canonical repo is accepted");
+assert(followUpBody("continue").model.id === SUBSCRIPTION_MODEL.id, "follow-up stays on the subscription model");
 assert(followUpBody("continue").mode === "agent", "follow-up stays in work mode");
 assert(steerBody("also fix the banner").delivery === "steer", "busy agent is steered");
 assert(!("mode" in steerBody("also fix the banner")), "steer body has no extra fields");
@@ -78,6 +81,7 @@ const steered = runFromCursorBody(
 assert(steered.id.startsWith("run-00000000") && steered.status === "RUNNING", "steer keeps the active run");
 assert(runFromCursorBody({ run: { id: "run-00000000-0000-4000-8000-000000000002", status: "CREATING" } }, null).status === "CREATING", "follow-up run is read from run");
 assert(cursorErrorMessage(401, { code: "unauthorized" }).includes("CURSOR_API_KEY"), "auth failure names the missing setting");
+assert(cursorErrorMessage(400, { code: "usage_limit_exceeded" }).includes("subscription pool"), "usage limit names the subscription pool");
 assert(!cursorErrorMessage(500, { error: "token sk-secret" }).includes("sk-secret"), "provider body is not echoed");
 
 console.log("owner agent work mode tests passed");

@@ -1,5 +1,9 @@
 export const DEFAULT_REPO = "https://github.com/frey2535/estim8r";
 
+// Composer 2.5 is in the weekly subscription pool. Omitting the model uses the
+// account default, and a third-party default is billed from prepaid credit.
+export const SUBSCRIPTION_MODEL = { id: "composer-2.5" };
+
 export const ACTIVE_STATUSES = new Set([
   "CREATING",
   "RUNNING",
@@ -72,6 +76,7 @@ export function createAgentBody(input) {
   return {
     prompt: { text: input.prompt },
     name: String(input.name || "Estim8r work").slice(0, 100),
+    model: SUBSCRIPTION_MODEL,
     mode: "agent",
     autoCreatePR: true,
     repos: [{ url: resolveWorkRepo(input.repo), startingRef: "main" }],
@@ -82,7 +87,7 @@ export function createAgentBody(input) {
  * @param {string} prompt
  */
 export function followUpBody(prompt) {
-  return { prompt: { text: prompt }, mode: "agent" };
+  return { prompt: { text: prompt }, model: SUBSCRIPTION_MODEL, mode: "agent" };
 }
 
 /**
@@ -177,6 +182,9 @@ export function cursorErrorMessage(status, body) {
   const safeCode = /^[a-z0-9_-]{1,80}$/i.test(raw) ? raw : "";
   if (status === 401 || status === 403) {
     return "Cursor API key was rejected. Check CURSOR_API_KEY on the owner-agent-chat function.";
+  }
+  if (safeCode === "usage_limit_exceeded") {
+    return "Cursor blocked this launch before it could draw the weekly subscription pool. The API key's prepaid credit balance is what that check reads.";
   }
   if (status === 409) {
     return "The work agent is still busy. Wait for the current run to finish, then send the correction again.";

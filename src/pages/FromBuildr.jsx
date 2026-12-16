@@ -72,7 +72,9 @@ export default function FromBuildr() {
         writeBuildrFamilyAccess({ email: signed.email, companyId: signed.companyId });
         if (signed.buildrToken) writeBuildrSessionToken(signed.email, signed.buildrToken);
         await persistBuildrCompanyId(signed.companyId, { email: signed.email });
-        await checkAppState({ silent: true });
+        // Re-read access after the verified Buildr company grant is written;
+        // an earlier startup read may predate that grant.
+        await checkAppState({ silent: true, force: true });
         navigate("/", { replace: true });
       } catch (error) {
         if (cancelled) return;

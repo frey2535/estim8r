@@ -27,6 +27,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Authentication session and callback regression
+        run: |
+          node src/lib/authRefresh.test.js
+          node src/lib/authRedirect.test.js
       - name: Accuracy gate regression
         run: node src/domain/takeoff/accuracyGate.test.js
       - name: Phase 1 takeoff baseline

@@ -5,7 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { isProductionAuthMisconfigured } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { PLATFORM_OWNER_EMAIL, isPlatformStaff } from "@/lib/platformIdentity";
-import { describeAuthError, hasAuthCode, readAuthCallbackError, supabaseCallbackUrl } from "@/lib/authRedirect";
+import { clearAuthCallbackParams, describeAuthError, hasAuthCode, readAuthCallbackError, supabaseCallbackUrl } from "@/lib/authRedirect";
 import AuthLayout from "@/components/AuthLayout";
 import GoogleSignInButton from "@/components/platform/GoogleSignInButton";
 import { Button } from "@/components/ui/button";
@@ -39,21 +39,20 @@ export default function Login({ platformOwner = false }) {
       ? describeAuthError(authError, { google: true })
       : "Google sign-in did not finish. Try Sign in with Google again.";
     setError(message);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("code");
-    url.searchParams.delete("state");
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    clearAuthCallbackParams();
   }, [authChecked, isLoadingAuth, isAuthenticated, codeInUrl, error, authError]);
   const fromBuildr = new URLSearchParams(location.search).get("from") === "buildr";
   if (isAuthenticated) return <Navigate to={isPlatformStaff(user) && !fromBuildr ? "/admin" : "/"} replace />;
 
   async function submit(event) {
     event.preventDefault();
+    if (busy || finishingGoogle) return;
+    clearAuthCallbackParams();
     setError("");
     setBusy(true);
     try {
       if (isProductionAuthMisconfigured) throw new Error("Production authentication is not configured on this build.");
-      const signInEmail = platformOwner ? PLATFORM_OWNER_EMAIL : email;
+      const signInEmail = platformOwner ? PLATFORM_OWNER_EMAIL : email.trim();
       let deadline;
       try {
         await Promise.race([
@@ -65,7 +64,10 @@ export default function Login({ platformOwner = false }) {
       } finally {
         window.clearTimeout(deadline);
       }
-      await checkAppState();
+      const result = await checkAppState();
+      if (result?.ok === false && !result.stale) {
+        throw result.error || new Error("Sign-in did not establish a session. Try again.");
+      }
     } catch (err) {
       setError(describeAuthError(err));
     } finally {
@@ -86,6 +88,7 @@ export default function Login({ platformOwner = false }) {
         ? <>Not the platform owner? <Link to="/login" className="text-primary font-medium hover:underline">Sign in</Link></>
         : <>Don't have an account? <Link to="/register" className="text-primary font-medium hover:underline">Create one</Link></>}
     >
+      {isProductionAuthMisconfigured && <div role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Sign-in is unavailable because this build is missing its authentication configuration. Contact your administrator.</div>}
       {error && <div role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
       {finishingGoogle && (
         <div className="mb-4 flex items-center gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground">
@@ -131,7 +134,7 @@ export default function Login({ platformOwner = false }) {
             <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" required />
           </div>
         </div>
-        <Button type="submit" className="h-12 w-full" disabled={busy || isProductionAuthMisconfigured}>
+        <Button type="submit" className="h-12 w-full" disabled={busy || finishingGoogle || isProductionAuthMisconfigured}>
           {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</> : platformOwner ? "Sign in as platform owner" : "Sign in with email"}
         </Button>
       </form>

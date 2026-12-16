@@ -13,7 +13,7 @@ import {
   upsertProjectFolder,
 } from "@/domain/estimate/projectDocuments";
 import { protectLocalEstimate, migrateLegacyRecovery } from "@/domain/estimate/localRecovery";
-import { activateEstimate, deleteStoredEstimate, readEstimate, writeEstimate } from "@/domain/estimate/estimateStore";
+import { activateEstimate, deleteStoredEstimate, readEstimate, registerCloudEstimateSnapshot, writeEstimate } from "@/domain/estimate/estimateStore";
 import { listCloudEstimates, importCloudEstimates, deleteCloudEstimate, getCloudEstimate, saveCloudEstimate, getCompanySyncDiagnostics, subscribeCompanyEstimates } from "@/api/estimateCloudRepository";
 import { readCompanyBranding } from "@/domain/estimate/branding";
 import { estimatePdfBlob } from "@/domain/estimate/estimatePdf";
@@ -66,7 +66,7 @@ function FolderDocs({ folder, cloudEstimate = null }) {
           return;
         }
       }
-      try { await migrateLegacyRecovery(); writeEstimate(cloudEstimate, { skipCloud: true }); } catch (error) { window.alert("Company estimate could not be cached. Your local recovery is preserved. " + (error?.message || "")); return; }
+      try { await migrateLegacyRecovery(); writeEstimate(cloudEstimate, { skipCloud: true }); registerCloudEstimateSnapshot(cloudEstimate, folder.cloudRevision); } catch (error) { window.alert("Company estimate could not be cached. Your local recovery is preserved. " + (error?.message || "")); return; }
     }
     const params = new URLSearchParams({
       file: folder.fileName || "",
@@ -260,6 +260,7 @@ export default function Dashboard() {
     fileName: row.payload?.fileName || "",
     fileSize: row.payload?.fileSize || 0,
     cloudEstimate: row.payload,
+    cloudRevision: row.revision,
   }));
 
   const cloudIds = new Set((companyRows || []).map((row) => row.id));

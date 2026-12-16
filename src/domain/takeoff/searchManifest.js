@@ -23,7 +23,13 @@ function labelBlob(entry) {
     .join(" ");
 }
 
+function entryCode(entry) {
+  return compact(entry?.code || entry?.symbol?.abbr || "");
+}
+
 function isLightingEntry(entry) {
+  const code = entryCode(entry);
+  if (/^(ef|vf|f)$/i.test(code)) return false;
   const category = entryCategory(entry);
   if (ELECTRICAL_PLAN_CATEGORIES.lighting.has(category)) return true;
   if (category && category !== "From drawing") return false;
@@ -31,10 +37,12 @@ function isLightingEntry(entry) {
 }
 
 function isPowerEntry(entry) {
+  const code = entryCode(entry);
+  if (/^(ef|vf|f)$/i.test(code)) return true;
   const category = entryCategory(entry);
   if (ELECTRICAL_PLAN_CATEGORIES.power.has(category)) return true;
   if (category && category !== "From drawing") return false;
-  return /recept|outlet|gfi|gfci|usb|floor box|junction|j-?box|disconnect|panel|switchboard|switchgear|mcc|transformer|generator|\bats\b|motor|equipment|power|doorbell|special/i.test(labelBlob(entry));
+  return /recept|outlet|gfi|gfci|usb|floor box|junction|j-?box|disconnect|panel|switchboard|switchgear|mcc|transformer|generator|\bats\b|motor|equipment|power|doorbell|special|\bfan\b/i.test(labelBlob(entry));
 }
 
 /**
@@ -42,10 +50,17 @@ function isPowerEntry(entry) {
  * @param {any} trade
  * @param {any} planType
  */
+function isLightingPlanSharedEntry(entry) {
+  const code = entryCode(entry);
+  return /^(f|ef|vf)$/i.test(code);
+}
+
 export function legendEntryAppliesToPlan(entry, trade, planType) {
   if (!entry) return false;
   if (trade !== "electrical") return true;
-  if (planType === "lighting") return isLightingEntry(entry);
+  if (planType === "lighting") {
+    return isLightingEntry(entry) || isLightingPlanSharedEntry(entry);
+  }
   if (planType === "power") return isPowerEntry(entry);
   return entryCategory(entry) !== "Raceway";
 }

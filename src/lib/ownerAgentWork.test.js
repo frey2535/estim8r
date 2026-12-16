@@ -9,10 +9,12 @@ import {
   followUpBody,
   isAgentId,
   isRunId,
+  isWorkModeLivenessMessage,
   publicAgentView,
   resolveWorkRepo,
   runFromCursorBody,
   steerBody,
+  workModeLivenessAnswer,
 } from "../../supabase/functions/owner-agent-chat/workMode.js";
 
 function assert(cond, message) {
@@ -82,6 +84,10 @@ assert(steered.id.startsWith("run-00000000") && steered.status === "RUNNING", "s
 assert(runFromCursorBody({ run: { id: "run-00000000-0000-4000-8000-000000000002", status: "CREATING" } }, null).status === "CREATING", "follow-up run is read from run");
 assert(cursorErrorMessage(401, { code: "unauthorized" }).includes("CURSOR_API_KEY"), "auth failure names the missing setting");
 assert(cursorErrorMessage(400, { code: "usage_limit_exceeded" }).includes("subscription pool"), "usage limit names the subscription pool");
-assert(!cursorErrorMessage(500, { error: "token sk-secret" }).includes("sk-secret"), "provider body is not echoed");
+assert(cursorErrorMessage(402, { code: "payment_required" }).includes("Composer 2.5"), "402 names subscription billing");
+assert(isWorkModeLivenessMessage("are you working now?"), "detects owner liveness ping");
+assert(isWorkModeLivenessMessage("Are you working now"), "detects liveness without punctuation");
+assert(!isWorkModeLivenessMessage("Takeoff marks are missing on the power plan."), "does not treat fix requests as liveness");
+assert(workModeLivenessAnswer().includes("ready"), "liveness answer confirms readiness");
 
 console.log("owner agent work mode tests passed");

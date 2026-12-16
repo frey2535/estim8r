@@ -1,6 +1,7 @@
 import {
   authCallbackSearch,
   authRedirectUrl,
+  clearAuthCallbackParams,
   describeAuthError,
   hasAuthCallbackParams,
   hasAuthCode,
@@ -44,6 +45,14 @@ assert(
     === "redirect_to is not allowed",
   "read oauth error from the callback url",
 );
+assert(readAuthCallbackError("?error_description=100%25+complete") === "100% complete", "literal percent does not crash login");
+assert(readAuthCallbackError("?error_description=bad%2Bvalue") === "bad+value", "encoded plus is not decoded twice");
+let replacement;
+const callbackHistory = { state: { idx: 1 }, replaceState(state, title, url) { replacement = { state, url }; } };
+clearAuthCallbackParams(new URL("https://estim8r.currentflowconsulting.org/login?error=denied&state=a&from=buildr#section"), callbackHistory);
+assert(replacement.url === "/login?from=buildr#section" && replacement.state.idx === 1, "clear failed callback, preserve Buildr routing and history");
+clearAuthCallbackParams(new URL("https://estim8r.currentflowconsulting.org/login?email=a%40b.test#code=old&state=old"), callbackHistory);
+assert(replacement.url === "/login?email=a%40b.test", "clear fragment callback before email retry");
 assert(hasAuthCode("?code=abc&state=xyz"), "pkce code is detected");
 assert(isSignedOutAuthError(new Error("Auth session missing!")), "missing session is signed out, not a login failure");
 assert(!isSignedOutAuthError(new Error("Invalid login credentials")), "bad password stays a real error");

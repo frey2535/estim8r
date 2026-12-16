@@ -1,4 +1,5 @@
 name: Deploy owner agent function
+# Publishes owner-agent-chat after SUPABASE_ACCESS_TOKEN is available to Actions.
 
 on:
   workflow_dispatch:

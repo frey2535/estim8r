@@ -411,12 +411,10 @@ export async function extractPdfPage(pdf, pageNumber) {
   const page = await pdf.getPage(pageNumber);
   const content = await page.getTextContent();
   const viewport = page.getViewport({ scale: 1 });
-  const items = (content.items || []).map((item) => ({
-    str: String(item.str || ""),
-    x: item.transform?.[4] ?? 0,
-    y: viewport.height - (item.transform?.[5] ?? 0),
-    w: item.width || 0,
-  })).filter((item) => item.str.trim());
+  const items = (content.items || []).map((item) => {
+    const [x, y] = viewport.convertToViewportPoint(item.transform?.[4] ?? 0, item.transform?.[5] ?? 0);
+    return { str: String(item.str || ""), x, y, w: item.width || 0 };
+  }).filter((item) => item.str.trim());
   return { items, viewport, page };
 }
 
@@ -425,12 +423,13 @@ export async function extractPdfPageItems(pdf, pageNumber) {
   return items;
 }
 
-export async function readDrawingDocuments(fileBytes) {
+export async function readDrawingDocuments(fileBytes, options = {}) {
   const empty = { pages: [], symbols: [], scheduleItems: [], notes: [], titleBlock: null };
   if (!fileBytes) return empty;
   const { getPdfDocument } = await import("@/lib/pdf-document");
   const { parseTitleBlock, titleBlockRowsFromItems } = await import("@/domain/estimate/fromDrawings");
-  const pdf = await getPdfDocument(fileBytes);
+  const supplied = options.extractedPages;
+  const pdf = supplied ? null : await getPdfDocument(fileBytes);
   const pages = [];
   const symbols = [];
   const scheduleItems = [];
@@ -440,14 +439,15 @@ export async function readDrawingDocuments(fileBytes) {
   let createWorker = null;
 
   try {
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    const extracted = await extractPdfPage(pdf, pageNumber);
+    for (let pageNumber = 1; pageNumber <= (supplied ? supplied.length : pdf.numPages); pageNumber += 1) {
+    const extracted = supplied ? supplied[pageNumber - 1] : await extractPdfPage(pdf, pageNumber);
     let { items, viewport, page } = extracted;
-    let ocrUsed = false;
+    let ocrUsed = Boolean(extracted.ocrUsed);
+    if (extracted.ocrError) notes.push(`Sheet ${pageNumber} OCR could not complete: ${extracted.ocrError}.`);
     // Scanned/print-to-PDF sheets have no text layer. Automatically OCR these
     // pages so sheet titles, legends, schedules and notes enter the same
     // downstream classification pipeline as searchable PDFs.
-    if (items.length < 3 || items.map((item) => item.str).join(" ").trim().length < 12) {
+    if (!supplied && (items.length < 3 || items.map((item) => item.str).join(" ").trim().length < 12)) {
       try {
         if (!createWorker) {
           const tesseract = await import("tesseract.js");
@@ -462,9 +462,9 @@ export async function readDrawingDocuments(fileBytes) {
         const context = canvas.getContext("2d", { alpha: false });
         if (context) {
           await page.render({ canvasContext: context, viewport: renderViewport }).promise;
-          const { ocrWordsToPdfItems } = await import("./ocrText.js");
-          const result = await ocrWorker.recognize(canvas);
-          const words = result?.data?.words || [];
+          const { ocrResultWords, ocrWordsToPdfItems } = await import("./ocrText.js");
+          const result = await ocrWorker.recognize(canvas, {}, { blocks: true });
+          const words = ocrResultWords(result);
           items = ocrWordsToPdfItems(words, renderScale);
           ocrUsed = items.length > 0;
         }

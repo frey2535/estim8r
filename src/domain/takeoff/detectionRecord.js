@@ -183,6 +183,7 @@ export function reviewCandidateMark({
   const body = pointFromGeometry(geometry) || (label ? { x: label.x, y: label.y } : null);
   if (!body) return null;
   return attachDetectionRecord({
+    id: globalThis.crypto?.randomUUID?.() || `review-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     source: "ai",
     trade,
     type: "count",

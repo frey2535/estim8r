@@ -96,10 +96,14 @@ export function symbolPathsFromOperatorList(opList, toPagePct, options = {}) {
     }
   }
 
+  const fromForms = formBoxes.map(candidateFromPageBox).filter(Boolean);
+  if (options.both) return {
+    paths: [...candidatesFromConstructedPaths(entries, toPagePct), ...fromForms],
+    sheetGeometry: [...sheetGeometryFromConstructedPaths(entries, toPagePct), ...fromForms],
+  };
   const fromPaths = options.sheetGeometry
     ? sheetGeometryFromConstructedPaths(entries, toPagePct)
     : candidatesFromConstructedPaths(entries, toPagePct);
-  const fromForms = formBoxes.map(candidateFromPageBox).filter(Boolean);
   return [...fromPaths, ...fromForms];
 }
 
@@ -127,4 +131,26 @@ export async function extractPageSheetGeometry(page) {
     };
   };
   return symbolPathsFromOperatorList(opList, toPagePct, { sheetGeometry: true });
+}
+
+/** Only path operators are cloneable/needed; do not send fonts, images or PDF proxies. */
+export async function extractPageGeometry(page, worker) {
+  const viewport = page.getViewport({ scale: 1 });
+  const { fnArray, argsArray } = await page.getOperatorList();
+  const operators = { fnArray: [], argsArray: [] };
+  const allowed = new Set(Object.values(OPS));
+  for (let i = 0; i < fnArray.length; i += 1) {
+    if (!allowed.has(fnArray[i])) continue;
+    operators.fnArray.push(fnArray[i]);
+    operators.argsArray.push(argsArray[i]);
+  }
+  const payload = { operators, transform: Array.from(viewport.transform), width: viewport.width, height: viewport.height };
+  return worker ? worker.run("geometry", payload) : geometryFromPayload(payload);
+}
+
+export function geometryFromPayload({ operators, transform, width, height }) {
+  return symbolPathsFromOperatorList(operators, (x, y) => {
+    const point = applyCtm(transform, x, y);
+    return { x: width ? point.x / width * 100 : 0, y: height ? point.y / height * 100 : 0 };
+  }, { both: true });
 }

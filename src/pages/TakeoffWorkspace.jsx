@@ -25,9 +25,12 @@ import {
 } from "@/domain/takeoff/junctionHardware";
 import { drawingSymbolsFromDocs, printedScaleCalibration, readDrawingDocuments } from "@/domain/takeoff/drawing-docs";
 import { paletteForTrade, pageKindsFromDocs, symbolsOnDrawingForTrade, tradeById, conduitOptionsForTrade, findConduitOption, TRADES, DEFAULT_CONDUIT_ID } from "@/domain/takeoff/trades";
-import { buildAiMarks, legendDictionaryFromPages, pagesToScan } from "@/domain/takeoff/aiTakeoff";
+import { legendDictionaryFromPages, pagesToScan } from "@/domain/takeoff/aiTakeoff";
 import TakeoffActionsMenu, { takeoffEstimatePath, takeoffMarkupPath } from "@/components/takeoff/TakeoffActionsMenu";
 import { TakeoffMobileCommandBar, TakeoffMobileDock, TakeoffMobileSheet } from "@/components/takeoff/TakeoffMobileChrome";
+import { createTakeoffWorker } from "@/domain/takeoff/takeoffWorkerClient";
+import { mergeAiScan } from "@/domain/takeoff/mergeAiScan";
+import { isAutoBidEligibleMark } from "@/domain/takeoff/detectionRecord";
 import { persistableAiPages, readAiPages } from "@/domain/takeoff/aiPages";
 import { drawingProcessingPlan } from "@/domain/takeoff/drawingUpload";
 import { hydratePagesRaster, pagesNeedingRaster } from "@/domain/takeoff/rasterSymbols";
@@ -35,7 +38,7 @@ import { isScannedOrSparsePage } from "@/domain/takeoff/takeoffQuality";
 import { pickInteractiveSymbolGeometry, matchGeometryToLegend, attachLegendGeometryPrototypes } from "@/domain/takeoff/legendGeometry";
 import { shouldShowSymbolHover } from "@/domain/takeoff/legendHover";
 import { filterMarksByInspect, hoverBoundToLegend } from "@/domain/takeoff/professionalReview";
-import { buildDrawingObjectLayer, enclosingRoom, hitDrawingObject, materializeDrawingObject, printedHighlightGeometry, printedSelectionId } from "@/domain/takeoff/drawingObjectLayer";
+import { enclosingRoom, hitDrawingObject, materializeDrawingObject, printedHighlightGeometry, printedSelectionId } from "@/domain/takeoff/drawingObjectLayer";
 import ProfessionalToolsPanel from "@/components/takeoff/ProfessionalToolsPanel";
 import {
   COLLAB_CHANNEL_PREFIX,
@@ -58,7 +61,6 @@ import { jsPDF } from "jspdf";
 import {
   addSlipSheet,
   addToolChestItem,
-  countInteractiveObjects,
   interactiveOpenMessage,
   isPageTakeoffEnabled,
   mergeStudioPackage,
@@ -270,6 +272,12 @@ export default function TakeoffWorkspace() {
   const [maxHomeruns, setMaxHomeruns] = useState(3);
   const [scheduleEdits, setScheduleEdits] = useState({});
   const [aiBusy, setAiBusy] = useState(false);
+  const aiRunRef = useRef(null);
+  const drawingIndexRef = useRef(null);
+  const fileBytesRef = useRef(fileBytes);
+  fileBytesRef.current = fileBytes;
+  const tradeRef = useRef(trade);
+  tradeRef.current = trade;
   const [drawingObjects, setDrawingObjects] = useState([]);
   const [tool, setTool] = useState("select");
   const [pageTakeoff, setPageTakeoff] = useState({});
@@ -326,6 +334,7 @@ export default function TakeoffWorkspace() {
   const [symbolQuery, setSymbolQuery] = useState("");
   const [drawingDocs, setDrawingDocs] = useState(null);
   const [hoverPoint, setHoverPoint] = useState(null);
+  const lastHoverAt = useRef(0);
   const [hoveredDeviceId, setHoveredDeviceId] = useState(null);
   const [pointerSheet, setPointerSheet] = useState(null);
   const [hoveredGeometryInfo, setHoveredGeometryInfo] = useState(null);
@@ -404,6 +413,7 @@ export default function TakeoffWorkspace() {
   }, [trade, conduitChoices, conduitId]);
 
   useEffect(() => {
+    cancelAiScan(false);
     setSelectedId(null);
     setIsolationMode(false);
   }, [trade]);
@@ -468,17 +478,17 @@ export default function TakeoffWorkspace() {
     return out;
   }, [palette.symbols, drawingTypes]);
   const selectedMark = marks.find((mark) => mark.id === selectedId) || null;
-  const printedSelection = drawingObjects.find((item) => printedSelectionId(item) === selectedId) || null;
+  const sheetObjects = useMemo(() => drawingObjects.filter((item) => Number(item.sheet || 1) === Number(sheetMeta.page)), [drawingObjects, sheetMeta.page]);
+  const printedSelection = sheetObjects.find((item) => printedSelectionId(item) === selectedId) || null;
   const hoveredPrinted = String(hoveredDeviceId || "").startsWith("object:")
-    ? drawingObjects.find((item) => `object:${item.objectId || item.id}` === hoveredDeviceId) || null
+    ? sheetObjects.find((item) => `object:${item.objectId || item.id}` === hoveredDeviceId) || null
     : null;
   const selectedReviewItem = selectedMark
     || sheetReview.find((item) => item.id === selectedId)
     || null;
   const reviewIndex = Math.max(0, sheetReview.findIndex((mark) => mark.id === selectedId));
-  const aspect = viewerRef.current
-    ? sheetAspect(viewerRef.current.clientWidth, viewerRef.current.clientHeight)
-    : 1;
+  const aspect = sheetDisplaySize.width && sheetDisplaySize.height
+    ? sheetAspect(sheetDisplaySize.width, sheetDisplaySize.height) : 1;
   const rollup = useMemo(
     () => rollupTakeoff(tradeMarks, calibrations, aspect),
     [tradeMarks, calibrations, aspect],
@@ -531,9 +541,13 @@ export default function TakeoffWorkspace() {
       /* estimate copy failed; takeoff sheet is unchanged */
     }
   }, [file, drawingDocs, bidRollup, bidMarks, pageKinds, runs, sheetMeta.pageCount]);
-  const draftPreview = tool === "conduit"
+  const draftPreview = useMemo(() => tool === "conduit"
     ? previewOrthogonalSegment(draftPoints, hoverPoint)
-    : (hoverPoint && draftPoints.length ? [...draftPoints, hoverPoint] : draftPoints);
+    : (hoverPoint && draftPoints.length ? [...draftPoints, hoverPoint] : draftPoints),
+    [tool, draftPoints, hoverPoint]);
+  const overlayLengthFor = React.useCallback((mark) => markLengthFeet(mark, calibration, aspect), [calibration, aspect]);
+  const printedHighlight = useMemo(() => printedHighlightGeometry(printedSelection), [printedSelection]);
+  const hoverHighlight = useMemo(() => printedHighlightGeometry(hoveredPrinted && printedSelectionId(hoveredPrinted) !== selectedId ? hoveredPrinted : null), [hoveredPrinted, selectedId]);
   const draftFeet = feetFromPercent(polylineLength(draftPreview, aspect), calibration);
   const hardwareTotals = useMemo(() => junctionHardwareTotals(tradeMarks), [tradeMarks]);
   const imageDisplay = fitSheetSize(
@@ -573,6 +587,10 @@ export default function TakeoffWorkspace() {
       return;
     }
 
+    cancelAiScan(false);
+    drawingIndexRef.current?.controller.abort();
+    setFileBytes(null);
+    setDrawingDocs(null);
     setFile(nextFile);
     setLoadingDrawing(true);
     setDrawingError("");
@@ -921,15 +939,58 @@ export default function TakeoffWorkspace() {
     }
   }, [file, marks, calibrations, symbolId, category, sheetMeta.page]);
 
+  // Single index per open drawing: the scan and interactive object layer share
+  // the very same extracted text, legend, and vector evidence.
+  function ensureDrawingIndex(bytes) {
+    const existing = drawingIndexRef.current;
+    if (existing?.bytes === bytes && !existing.controller.signal.aborted) return existing.promise;
+    existing?.controller.abort();
+    const controller = new AbortController();
+    const worker = createTakeoffWorker();
+    controller.signal.addEventListener("abort", () => worker.close(), { once: true });
+    const extractedPages = [];
+    const promise = (async () => {
+      try {
+        const pages = await readAiPages(bytes, {
+          includeRaster: false,
+          worker,
+          signal: controller.signal,
+          onPageText: (page) => extractedPages.push(page),
+          onProgress: (current, total) => {
+            if (aiRunRef.current) setStatus(`AI reading sheet ${current} of ${total}…`);
+          },
+        });
+        controller.signal.throwIfAborted();
+        const docs = await readDrawingDocuments(bytes, { extractedPages });
+        controller.signal.throwIfAborted();
+        return { pages, docs };
+      } finally {
+        worker.close();
+      }
+    })();
+    drawingIndexRef.current = { bytes, controller, promise };
+    // Don't keep a rejected index cached; a new scan can retry.
+    promise.catch(() => {
+      if (drawingIndexRef.current?.promise === promise) drawingIndexRef.current = null;
+    });
+    return promise;
+  }
+
   useEffect(() => {
     if (!isPdf || !fileBytes) {
       setDrawingDocs(null);
-      return undefined;
+      setDrawingObjects([]);
+      return;
     }
     let cancelled = false;
-    readDrawingDocuments(fileBytes).then((docs) => {
+    let promise;
+    try { promise = ensureDrawingIndex(fileBytes); }
+    catch (error) { setStatus(error.message || "Could not start drawing index."); return; }
+    promise.then(({ pages, docs }) => {
       if (cancelled) return;
+      setAiPages(persistableAiPages(pages));
       setDrawingDocs(docs);
+      setPageTakeoff((current) => normalizePageTakeoff(current, pages.length || 1));
       setCalibrations((current) => {
         const next = { ...current };
         for (const page of docs.pages || []) {
@@ -939,16 +1000,23 @@ export default function TakeoffWorkspace() {
         }
         return next;
       });
-      const found = (docs.symbols?.length || 0) + (docs.scheduleItems?.length || 0);
-      if (found) {
-        setStatus(`Read ${docs.symbols.length} legend symbols and ${docs.scheduleItems.length} schedule / spec types for matching. Device list uses types found on the plan.`);
-      } else if (docs.notes?.length) {
-        setStatus(docs.notes[0]);
+      if (!aiRunRef.current) {
+        const found = (docs.symbols?.length || 0) + (docs.scheduleItems?.length || 0);
+        setStatus(found
+          ? `Read ${docs.symbols.length} legend symbols and ${docs.scheduleItems.length} schedule / spec types for matching.`
+          : interactiveOpenMessage(file?.name, {}));
       }
     }).catch((error) => {
-      if (!cancelled) setStatus(error?.message || "Could not read legend or schedules from this PDF.");
+      if (!cancelled && error?.name !== "AbortError") setStatus(error?.message || "Could not index this PDF.");
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (drawingIndexRef.current?.bytes === fileBytes) {
+        drawingIndexRef.current.controller.abort();
+        drawingIndexRef.current = null;
+      }
+      cancelAiScan(false);
+    };
   }, [fileBytes, isPdf]);
 
   useEffect(() => {
@@ -1116,7 +1184,10 @@ export default function TakeoffWorkspace() {
 
 
   function focusMarkedSheet(nextMarks) {
-    const first = (nextMarks || []).find((mark) => isDeviceMark(mark) || isCircuitMark(mark));
+    const visibleDevice = (mark) => isDeviceMark(mark) && isAutoBidEligibleMark(mark) && paintDeviceOutline(mark);
+    const first = (nextMarks || []).find(visibleDevice)
+      || (nextMarks || []).find((mark) => isDeviceMark(mark) && paintDeviceOutline(mark))
+      || (nextMarks || []).find(isCircuitMark);
     if (first?.sheet && first.sheet !== sheetMeta.page) {
       selectSheet(first.sheet);
     }
@@ -1170,15 +1241,18 @@ export default function TakeoffWorkspace() {
 
 
   function commitMarks(next, message) {
-    historyRef.current.past.push(marks);
+    historyRef.current.past.push(marksRef.current);
     historyRef.current.future = [];
     if (historyRef.current.past.length > 80) historyRef.current.past.shift();
+    marksRef.current = next;
     setMarks(next);
     if (message) setStatus(message);
   }
 
   function closeDrawing() {
     if (marks.length && !window.confirm("Close this drawing? Takeoff marks stay on this browser for this file.")) return;
+    cancelAiScan(false);
+    drawingIndexRef.current?.controller.abort();
     clearPendingDrawing();
     try { localStorage.removeItem(ACTIVE_DRAWING_KEY); } catch { /* best effort */ }
     if (fileUrlRef.current) URL.revokeObjectURL(fileUrlRef.current);
@@ -1507,38 +1581,36 @@ export default function TakeoffWorkspace() {
   }
 
   useEffect(() => {
-    if (!fileBytes?.byteLength || !isPdf) {
-      setDrawingObjects([]);
-      return;
-    }
+    if (!isPdf || !aiPages.length) return;
+    let worker;
     let cancelled = false;
-    const objectize = async () => {
+    const timer = window.setTimeout(async () => {
       try {
-        const pages = await readAiPages(fileBytes, { includeRaster: false });
-        if (cancelled) return;
-        const persistable = persistableAiPages(pages);
-        setAiPages(persistable);
-        const layer = buildDrawingObjectLayer({ pages: persistable, detectedMarks: [], trade: "electrical" });
-        setDrawingObjects(layer);
-        const counts = countInteractiveObjects(layer);
-        setStatus(interactiveOpenMessage(file?.name, counts));
-        setPageTakeoff((current) => normalizePageTakeoff(current, pages.length || 1));
+        worker = createTakeoffWorker();
+        const objects = await worker.run("objects", {
+          pages: aiPages, detectedMarks: marks.filter(isDeviceMark), trade,
+        });
+        if (!cancelled) setDrawingObjects(objects);
       } catch (error) {
         if (!cancelled) console.error("Drawing object layer failed", error);
-      }
+      } finally { worker?.close(); }
+    }, 140);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      worker?.close();
     };
-    void objectize();
-    return () => { cancelled = true; };
-  }, [fileBytes, isPdf]);
-
-  useEffect(() => {
-    if (!isPdf || !aiPages.length) return;
-    setDrawingObjects(buildDrawingObjectLayer({
-      pages: aiPages,
-      detectedMarks: marks.filter(isDeviceMark),
-      trade,
-    }));
   }, [aiPages, isPdf, marks, trade]);
+
+  function cancelAiScan(notify = true) {
+    const job = aiRunRef.current;
+    if (!job) return;
+    aiRunRef.current = null;
+    job.controller.abort();
+    job.worker?.close();
+    setAiBusy(false);
+    if (notify) setStatus("AI takeoff cancelled. Existing marks and quantities are unchanged.");
+  }
 
   async function runAiTakeoff({ silent = false, onlyPage = null } = {}) {
     if (!isPdf || !fileBytes) {
@@ -1549,18 +1621,26 @@ export default function TakeoffWorkspace() {
       }
       return marks;
     }
+    if (aiRunRef.current) return marksRef.current;
+    const controller = new AbortController();
+    const job = { controller, worker: null };
+    aiRunRef.current = job;
+    const active = () => aiRunRef.current === job && !controller.signal.aborted
+      && fileBytesRef.current === fileBytes && tradeRef.current === trade;
+    const checkActive = () => {
+      if (!active()) throw new DOMException("Takeoff cancelled", "AbortError");
+    };
     setAiBusy(true);
     setEmptyNoticeDismissed(false);
     setDrawingError("");
     const tradeLabel = tradeById(trade).label;
     if (!silent) setStatus(`AI assist is reading ${tradeLabel} sheets…`);
     try {
-      const pages = await readAiPages(fileBytes, {
-        includeRaster: false,
-        onProgress: (current, total) => {
-          if (!silent) setStatus(`AI assist is reading sheet ${current} of ${total}…`);
-        },
-      });
+      const indexed = await ensureDrawingIndex(fileBytes);
+      checkActive();
+      const pages = indexed.pages;
+      const scanPalette = paletteForTrade(trade, drawingSymbolsFromDocs(indexed.docs));
+      job.worker = createTakeoffWorker();
       const processing = drawingProcessingPlan({ type: "application/pdf", size: fileBytes.byteLength }, {
         byteLength: fileBytes.byteLength,
       });
@@ -1571,7 +1651,7 @@ export default function TakeoffWorkspace() {
       }
       // Raster only the sparse electrical scan pages. Full-set raster at CAD
       // scale OOM'd / jetsam'd the tab while AI takeoff was running.
-      const scanDictionary = legendDictionaryFromPages(pages, palette.fromDrawing, palette.symbols, trade);
+      const scanDictionary = legendDictionaryFromPages(pages, scanPalette.fromDrawing, scanPalette.symbols, trade);
       const pagesForTakeoff = pages.map((page) => {
         const enabled = onlyPage == null
           ? isPageTakeoffEnabled(pageTakeoff, page.page)
@@ -1579,21 +1659,45 @@ export default function TakeoffWorkspace() {
         return enabled ? page : { ...page, takeoffDisabled: true };
       });
       const scanPages = pagesIncludedInTakeoff(pagesToScan(pagesForTakeoff, trade, scanDictionary));
-      await hydratePagesRaster(pagesNeedingRaster(scanPages));
+      const legendPages = pages.filter((page) => /legend|schedule/.test(page.kind || "")
+        && (page.discipline === trade || page.discipline === "unknown"));
+      await hydratePagesRaster(pagesNeedingRaster([...new Set([...scanPages, ...legendPages])]), {
+        worker: job.worker, signal: controller.signal,
+        onProgress: (page) => { if (active() && !silent) setStatus(`Reading symbol graphics on sheet ${page.page}…`); },
+      });
+      checkActive();
       if (!silent) setStatus(`AI assist is marking ${tradeLabel} on the drawings…`);
       await new Promise((resolve) => setTimeout(resolve, 0));
-      const persistable = persistableAiPages(pages);
-      setAiPages(persistable);
-      const planned = buildAiMarks({
-        pages: pagesForTakeoff,
+      const scanInput = () => persistableAiPages(pagesForTakeoff).map(({ sheetGeometry, ...page }) => page);
+      const runMatcher = () => job.worker.run("scan", {
+        pages: scanInput(),
+        completeScan: true,
         trade,
-        symbols: palette.symbols,
-        drawingSymbols: palette.fromDrawing,
+        symbols: scanPalette.symbols,
+        drawingSymbols: scanPalette.fromDrawing,
         maxHomeruns,
         conduit: conduitChoice,
         color: penColor,
-        projectPrototypes: projectPrototypesFromCorrections(marks),
-      });
+        projectPrototypes: projectPrototypesFromCorrections(marksRef.current),
+      }, { onProgress: ({ current, total, page, sheetId }) => {
+        if (active() && !silent) setStatus(`AI matching sheet ${sheetId || page} (${current} of ${total})…`);
+      } });
+      let planned = await runMatcher();
+      checkActive();
+      const missingBodies = new Set(planned.sheetDiagnostics
+        .filter((sheet) => sheet.scanned && sheet.typedWithoutOutline >= 2 && sheet.rasterCandidates === 0)
+        .map((sheet) => sheet.page));
+      const rescue = scanPages.filter((page) => missingBodies.has(page.page) && page.pdfPage);
+      if (rescue.length) {
+        await hydratePagesRaster(rescue, {
+          worker: job.worker, signal: controller.signal,
+          onProgress: (page) => { if (active() && !silent) setStatus(`Recovering missing symbol bodies on sheet ${page.page}…`); },
+        });
+        checkActive();
+        planned = await runMatcher();
+        checkActive();
+      }
+      setAiPages(persistableAiPages(pages));
       setSearchManifest(planned.searchManifest || null);
       setSheetDiagnostics(planned.sheetDiagnostics || []);
       // Distinguish a failed/empty scan from a genuine zero-symbol result.
@@ -1609,6 +1713,7 @@ export default function TakeoffWorkspace() {
         vectorPaths: scannedPages.reduce((sum, page) => sum + (page.paths?.length || 0), 0),
         rasterCandidates: scannedPages.reduce((sum, page) => sum + (page.rasterPaths?.length || 0), 0),
         legendEntries: scanDictionary?.entries?.length || 0,
+        geometryFailures: scannedPages.filter((page) => page.geometryError || page.rasterError).length,
         ocrPages: ocrPages.length,
         ocrFailedPages: pages.filter((page) => page.ocrError).length,
         ocrTokens: ocrPages.reduce((sum, page) => sum + (page.ocrTokenCount || 0), 0),
@@ -1628,21 +1733,27 @@ export default function TakeoffWorkspace() {
           reviewStatus: mark.reviewStatus || "pending",
         })),
       );
-      let nextMarks = colored;
-      setMarks((current) => {
-        nextMarks = applyDeviceTypeColors([
-          ...current.filter((mark) => !(mark.source === "ai" && mark.trade === trade && (onlyPage == null || Number(mark.sheet) === Number(onlyPage)))),
-          ...colored,
-        ]);
-        return nextMarks;
+      const previous = marksRef.current;
+      const nextMarks = applyDeviceTypeColors(mergeAiScan(previous, colored, planned.sheetDiagnostics, trade));
+      // Compute one snapshot synchronously before passing it to React. The old
+      // code read nextMarks before React ran the queued state updater.
+      historyRef.current.past.push(previous);
+      historyRef.current.future = [];
+      if (historyRef.current.past.length > 80) historyRef.current.past.shift();
+      marksRef.current = nextMarks;
+      setMarks(nextMarks);
+      if (onlyPage == null && planned.deviceCount > 0) {
+        const scanned = new Set(planned.sheetDiagnostics.filter((sheet) => sheet.acceptedDevices > 0).map((sheet) => sheet.page));
+        focusMarkedSheet(nextMarks.filter((mark) => scanned.has(mark.sheet) && mark.trade === trade));
+      }
+      const quote = buildSupplyQuote({
+        marks: nextMarks,
+        drawingSymbols: drawingSymbolsFromDocs(indexed.docs),
+        catalog: catalogForQuote(),
+        pageKinds: pageKindsFromDocs(indexed.docs),
+        fileName: file?.name, projectName: file?.name,
       });
-      setDrawingObjects(buildDrawingObjectLayer({
-        pages: persistable,
-        detectedMarks: nextMarks.filter(isDeviceMark),
-        trade,
-      }));
-      if (onlyPage == null) focusMarkedSheet(nextMarks);
-      const quote = persistSupplyQuote(nextMarks);
+      setSupplyQuote(quote);
       const devices = nextMarks.filter(isDeviceMark).length;
       const conduits = nextMarks.filter((mark) => mark.tool === "conduit" || mark.type === "homerun").length;
       if (!silent) {
@@ -1655,14 +1766,14 @@ export default function TakeoffWorkspace() {
               : d.legendEntries === 0
                 ? "No usable legend entries were recognized."
                 : "Symbol matching returned zero counted devices.";
-          setStatus(`AI found 0 devices. ${reason} Diagnostic: ${d.scannedPages}/${d.totalPages} sheets scanned; ${d.textTokens} text tokens; ${d.vectorPaths} vector paths; ${d.rasterCandidates} raster candidates; ${d.legendEntries} legend entries; ${d.ocrPages} OCR pages; ${d.ocrFailedPages} OCR failures; ${d.ocrTokens} OCR words${d.meanOcrConfidence == null ? "" : `; ${d.meanOcrConfidence}% mean OCR confidence`}. Please share this diagnostic when reporting the failure.`);
+          setStatus(`AI found 0 countable devices; ${planned.reviewCount || 0} candidates require review. Prior marks retained. ${reason} Diagnostic: ${d.scannedPages}/${d.totalPages} sheets scanned; ${d.textTokens} text tokens; ${d.vectorPaths} vector paths; ${d.rasterCandidates} raster candidates; ${d.geometryFailures} geometry failures; ${d.legendEntries} legend entries; ${d.ocrPages} OCR pages; ${d.ocrFailedPages} OCR failures; ${d.ocrTokens} OCR words${d.meanOcrConfidence == null ? "" : `; ${d.meanOcrConfidence}% mean OCR confidence`}. Please share this diagnostic when reporting the failure.`);
         } else {
         setStatus(
           `${planned.summary || `AI marked ${devices} devices and ${conduits} conduit runs.`} `
           + `${planned.searchManifest?.totalSymbols ? `Searched ${planned.searchManifest.totalSymbols} legend symbol targets across ${planned.searchManifest.sheetCount} applicable sheet${planned.searchManifest.sheetCount === 1 ? "" : "s"}. ` : ""}`
           + `${planned.reconciliationNote || ""} `
           + (scanDiagnostics.ocrPages ? ` OCR read ${scanDiagnostics.ocrTokens} words across ${scanDiagnostics.ocrPages} pages (${scanDiagnostics.ocrFailedPages} OCR failures)${scanDiagnostics.meanOcrConfidence == null ? "" : ` (${scanDiagnostics.meanOcrConfidence}% mean confidence)`}.` : "")
-          + `Verify the colored marks on the sheet.`
+          + `${planned.reviewCount || 0} unresolved candidates require review; they are excluded from bid quantities. Verify the colored marks on the sheet.`
           + (quote.rows.length ? ` Supply quote ready (${quote.totals.quantity} plan devices).` : ""),
         );
         }
@@ -1670,13 +1781,17 @@ export default function TakeoffWorkspace() {
       return nextMarks;
     } catch (error) {
       const message = error?.message || "AI takeoff could not read this drawing.";
-      if (!silent) {
+      if (active() && error?.name !== "AbortError" && !silent) {
         setDrawingError(message);
         setStatus(message);
       }
-      return marks;
+      return marksRef.current;
     } finally {
-      setAiBusy(false);
+      job.worker?.close();
+      if (aiRunRef.current === job) {
+        aiRunRef.current = null;
+        setAiBusy(false);
+      }
     }
   }
 
@@ -1731,7 +1846,7 @@ export default function TakeoffWorkspace() {
         setStatus(`Selected ${hit.symbolLabel || hit.typeCode || hit.type}.`);
         return;
       }
-      const drawingObject = hitDrawingObject(drawingObjects, point, sheetMeta.page);
+      const drawingObject = hitDrawingObject(sheetObjects, point, sheetMeta.page);
       if (drawingObject) {
         if (drawingObject.objectKind === "recognized-device" && drawingObject.sourceMarkId) {
           const sourceMark = overlayMarks.find((mark) => mark.id === drawingObject.sourceMarkId)
@@ -1790,7 +1905,7 @@ export default function TakeoffWorkspace() {
 
     if (tool === "count" || tool === "drop") {
       const picked = interactiveGeometryAt(point);
-      const drawingObject = hitDrawingObject(drawingObjects, point, sheetMeta.page);
+      const drawingObject = hitDrawingObject(sheetObjects, point, sheetMeta.page);
       const objectGeometry = drawingObject?.objectKind === "unclassified-vector" || drawingObject?.objectKind === "recognized-device"
         ? { cx: drawingObject.x, cy: drawingObject.y, outline: drawingObject.outline, source: drawingObject.outline?.source || "vector" }
         : null;
@@ -1894,7 +2009,7 @@ export default function TakeoffWorkspace() {
     }
 
     if (tool === "area" && draftPoints.length === 0) {
-      const room = enclosingRoom(drawingObjects, point, sheetMeta.page);
+      const room = enclosingRoom(sheetObjects, point, sheetMeta.page);
       if (room) {
         const materialized = materializeDrawingObject(room, marks);
         const hit = materialized?.mark || null;
@@ -2038,6 +2153,7 @@ export default function TakeoffWorkspace() {
 
   function clearAll() {
     if (marks.length && !window.confirm("Clear all takeoff marks on every sheet of this drawing?")) return;
+    cancelAiScan(false);
     commitMarks([], "All takeoff marks cleared.");
     setSelectedId(null);
   }
@@ -2722,21 +2838,27 @@ export default function TakeoffWorkspace() {
                 onContextMenu={onViewerContextMenu}
                 onPointerDown={onViewerPointerDown}
                 onPointerMove={(event) => {
-                  if (panningRef.current || aiBusy) return;
+                  if (panningRef.current || event.pointerType === "touch") return;
+                  const now = performance.now();
+                  // Hover is purely explanatory. Do not re-run the full drawing
+                  // React tree at mouse hardware report rates (125–1000 Hz).
+                  if (now - lastHoverAt.current < 48) return;
+                  lastHoverAt.current = now;
                   const point = drawingPoint(event);
                   if (!point) return;
-                  setPointerSheet((current) => (current && Math.hypot(current.x - point.x, current.y - point.y) < 0.2 ? current : point));
                   const hovered = selectMarkAtPoint(overlayMarks, point, { markerSize: (mark) => resolvedMarkerSize(mark, penSize) });
                   if (hovered && isDeviceMark(hovered)) {
                     setHoveredGeometryInfo(null);
                     setHoveredDeviceId(hovered.id);
+                    setPointerSheet(point);
                   } else {
                     // Pointer movement must stay cheap. Do not run the full legend
                     // geometry matcher on every mouse event; that caused Chrome's
                     // "Page unresponsive" dialog on large electrical PDFs.
-                    const object = hitDrawingObject(drawingObjects, point, sheetMeta.page);
+                    const object = hitDrawingObject(sheetObjects, point, sheetMeta.page);
                     setHoveredGeometryInfo(null);
                     setHoveredDeviceId(object ? `object:${object.objectId || object.id}` : null);
+                    setPointerSheet(object ? point : null);
                   }
                   if (!["conduit", "polyline", "linear", "measure", "homerun"].includes(tool)) return;
                   if (tool === "conduit") {
@@ -2824,16 +2946,16 @@ export default function TakeoffWorkspace() {
                   lineSize={penThickness}
                   fontSize={OVERLAY_FONT_SIZE}
                   showConduitLabels={false}
-                  lengthFor={(mark) => markLengthFeet(mark, calibration, aspect)}
-                  printedHighlight={printedHighlightGeometry(printedSelection)}
-                  hoverHighlight={printedHighlightGeometry(hoveredPrinted && printedSelectionId(hoveredPrinted) !== selectedId ? hoveredPrinted : null)}
+                  lengthFor={overlayLengthFor}
+                  printedHighlight={printedHighlight}
+                  hoverHighlight={hoverHighlight}
                 />
                 {(() => {
                   const rawSymbol = hoveredGeometryInfo?.match?.entry?.symbol || null;
                   const rawGeometry = hoveredGeometryInfo?.geometry || null;
                   const hovered = visibleOverlayMarks.find((mark) => mark.id === hoveredDeviceId && isDeviceMark(mark))
                     || (String(hoveredDeviceId || "").startsWith("object:")
-                      ? drawingObjects.find((item) => `object:${item.objectId || item.id}` === hoveredDeviceId)
+                      ? sheetObjects.find((item) => `object:${item.objectId || item.id}` === hoveredDeviceId)
                       : null)
                     || (rawGeometry ? {
                       x: rawGeometry.cx, y: rawGeometry.cy,
@@ -2911,6 +3033,10 @@ export default function TakeoffWorkspace() {
               ) : null}
             </div>
           </div>
+          {aiBusy && <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-3 py-2 text-xs">
+            <span className="min-w-0 truncate">{status}</span>
+            <button type="button" className="shrink-0 rounded border border-border px-3 py-1.5 font-semibold" onClick={() => cancelAiScan()}>Cancel AI scan</button>
+          </div>}
           <div className="hidden lg:block">
             <AiSearchManifestPanel manifest={searchManifest} trade={trade} diagnostics={sheetDiagnostics} />
             <div className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
@@ -3383,7 +3509,7 @@ function DeviceFillShape({ outline, anchor, color, opacity, stroke, strokeWidth 
   );
 }
 
-function DeviceFill({ mark, selected, markerSize, focus = false }) {
+const DeviceFill = React.memo(function DeviceFill({ mark, selected, markerSize, focus = false }) {
   if (!deviceFillEnabled(mark)) return null;
   const outline = paintDeviceOutline(mark, markerSize, { selected });
   if (!outline) return null;
@@ -3422,7 +3548,7 @@ function DeviceFill({ mark, selected, markerSize, focus = false }) {
       strokeWidth={strokeWidth}
     />
   );
-}
+});
 
 function GeometryStroke({ geometry, stroke, width }) {
   if (!geometry) return null;
@@ -3436,7 +3562,7 @@ function GeometryStroke({ geometry, stroke, width }) {
   return <polyline points={points} fill="none" stroke={stroke} strokeWidth={width} vectorEffect="non-scaling-stroke" />;
 }
 
-function MarkupOverlay({ marks, draftPoints, draftFeet, selectedId, tool, lengthFor, markerSize = DEFAULT_MARKER_SIZE, lineSize = DEFAULT_LINE_SIZE, fontSize = OVERLAY_FONT_SIZE, showConduitLabels = false, printedHighlight = null, hoverHighlight = null }) {
+const MarkupOverlay = React.memo(function MarkupOverlay({ marks, draftPoints, draftFeet, selectedId, tool, lengthFor, markerSize = DEFAULT_MARKER_SIZE, lineSize = DEFAULT_LINE_SIZE, fontSize = OVERLAY_FONT_SIZE, showConduitLabels = false, printedHighlight = null, hoverHighlight = null }) {
   const otherRoutes = marks.filter((m) => m.points?.length && !isCircuitMark(m));
   const devices = marks.filter((m) => isDeviceMark(m));
   const circuits = marks.filter((m) => isCircuitMark(m) && m.points?.length);
@@ -3573,7 +3699,7 @@ function MarkupOverlay({ marks, draftPoints, draftFeet, selectedId, tool, length
       {tool === "scale" && <text x="2" y="6" fontSize={fontSize} fontWeight="800" fill="#b45309">Click a known dimension</text>}
     </svg>
   );
-}
+});
 
 function PdfDrawing({ fileBytes, fileName, zoom, pageNumber, onPageNumber = null, viewportWidth, viewportHeight, onPageInfo = null, onDisplaySize = null, selectedMark = null }) {
   const canvasRef = useRef(null);

@@ -37,6 +37,8 @@ jobs:
         run: node src/domain/takeoff/professionalReview.test.js
       - name: Phase 4 performance and pipeline
         run: node src/domain/takeoff/takeoffPhase4.test.js
+      - name: Background recognition and actual count/paint regression
+        run: node src/domain/takeoff/workerRecognition.test.js
       - name: Soccer Pavilion labeled accuracy
         run: node src/domain/takeoff/soccerPavilionAccuracy.test.js
       - name: Takeoff upgrade categories

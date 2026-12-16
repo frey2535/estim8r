@@ -533,7 +533,7 @@ function meaningfulWords(label){
 }
 
 function seedNearLegendEntry(entry,page){
-  const tokens=page?.tokens||[], paths=(page?.paths||[]).filter((p)=>!isJunkGeometry(p));
+  const tokens=page?.tokens||[], paths=((page?.paths||[]).length ? page.paths : page?.rasterPaths||[]).filter((p)=>!isJunkGeometry(p));
   const code=compact(entry.code||entry.symbol?.abbr||"");
   let anchors=tokens.filter((t)=>code&&compact(t.text)===code);
   if(!anchors.length){
@@ -573,7 +573,7 @@ export function attachLegendGeometryPrototypes(dictionary,pages=[]){
       const seed=seedNearLegendEntry(entry,page);
       if(!seed)continue;
       const seedLong=Math.max(Number(seed.w)||0,Number(seed.h)||0,0.2);
-      const prototype=clusterSymbolGeometry(seed,page.paths||[],{
+      const prototype=clusterSymbolGeometry(seed,(page.paths||[]).length ? page.paths : page.rasterPaths||[],{
         maxSpan:Math.max(0.7,Math.min(1.8,seedLong*2.4)),
         joinGap:Math.max(0.08,Math.min(0.28,seedLong*0.55)),
         maxParts:10,
@@ -1278,6 +1278,7 @@ export function scanPageByLegendGeometry(page,dictionary,options={}){
       continue;
     }
 
+    const seedClusters = new Map();
     for(const entry of entries){
       const protos=entry.prototypes?.length?entry.prototypes:[entry.prototype];
       for(const proto of protos){
@@ -1285,14 +1286,15 @@ export function scanPageByLegendGeometry(page,dictionary,options={}){
         const pLong=Math.max(Number(proto.w)||0,Number(proto.h)||0,0.18);
         const pShort=Math.max(0.08,Math.min(Number(proto.w)||0,Number(proto.h)||0,pLong));
         if(options.strictSize && (seedLong>pLong*1.75 || seedLong<pShort*0.15)) continue;
-        const cluster=clusterSymbolGeometry(seed,paths,{
-          allowSlash:Boolean(options.allowSlash),
-          keepSeedBody:Boolean(options.keepSeedBody),
-          maxSpan:Math.max(0.42,Math.min(2.5,pLong*1.42)),
-          joinGap:Math.max(0.06,Math.min(0.38,pShort*0.72)),
-          maxParts:Math.max(4,Math.min(14,(proto.parts?.length||1)+5)),
-          index,
-        });
+        const maxSpan=Math.max(0.42,Math.min(2.5,pLong*1.42));
+        const joinGap=Math.max(0.06,Math.min(0.38,pShort*0.72));
+        const maxParts=Math.max(4,Math.min(14,(proto.parts?.length||1)+5));
+        const clusterKey=`${maxSpan}:${joinGap}:${maxParts}`;
+        if (!seedClusters.has(clusterKey)) seedClusters.set(clusterKey, clusterSymbolGeometry(seed,paths,{
+          allowSlash:Boolean(options.allowSlash), keepSeedBody:Boolean(options.keepSeedBody),
+          maxSpan, joinGap, maxParts, index,
+        }));
+        const cluster=seedClusters.get(clusterKey);
         if(!cluster) continue;
         // Twin-hatch scans must key by type code so 1 and 1E (shared symbol.id
         // "2x4") both compete. General scans keep symbol-id keys to avoid
@@ -1375,6 +1377,7 @@ export function recoverMissedLegendSymbols(page, dictionary, options = {}) {
     return !planType || !family || family === planType;
   });
   const recovered = [];
+  const recoveryIndex = buildSpatialIndex(paths.filter((path) => allowCandidate(path, { allowSlash: true })));
   for (const entry of entries) {
     const remaining = deadline - Date.now();
     if (remaining < 80) break;
@@ -1386,8 +1389,8 @@ export function recoverMissedLegendSymbols(page, dictionary, options = {}) {
       strictSize: true,
       occupyRadius: 0.24,
       occupied: [...occupied, ...recovered.map((hit) => ({ x: hit.geometry.cx, y: hit.geometry.cy }))],
-      timeBudgetMs: Math.min(4500, remaining),
-      maxSeeds: 2200,
+      timeBudgetMs: options.completeScan ? Infinity : Math.min(4500, remaining),
+      maxSeeds: options.completeScan ? Infinity : 2200,
       allowSlash: true,
       keepSeedBody: true,
       allowCrossFamilyReview: true,
@@ -1413,7 +1416,7 @@ export function recoverMissedLegendSymbols(page, dictionary, options = {}) {
       // Recovery may still copy unlabeled OS / GFI / lighting repeats.
       if (/^(wp|sp|spr)$/.test(wanted) && !nearbyCode) continue;
       const nearby = nearbyFromIndex(
-        buildSpatialIndex(paths.filter((path) => allowCandidate(path, { allowSlash: true }))),
+        recoveryIndex,
         hit.geometry.cx,
         hit.geometry.cy,
         1.1,

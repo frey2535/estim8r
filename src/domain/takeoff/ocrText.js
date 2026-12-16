@@ -4,9 +4,9 @@ export async function recognizeImage(image, createWorker) {
   }
   const worker = await createWorker("eng");
   try {
-    const result = await worker.recognize(image);
+    const result = await worker.recognize(image, {}, { blocks: true });
     const text = String(result?.data?.text || "").replace(/\s+/g, " ").trim();
-    return { ok: true, text, words: result?.data?.words || [] };
+    return { ok: true, text, words: ocrResultWords(result) };
   } finally {
     await worker.terminate?.();
   }
@@ -36,4 +36,14 @@ export function ocrWordsToPdfItems(words = [], renderScale = 1) {
       source: "ocr",
     };
   }).filter(Boolean);
+}
+
+
+// Tesseract 6/7 no longer returns a flat words array by default.
+export function ocrResultWords(result) {
+  const data = result?.data;
+  if (data?.words?.length) return data.words;
+  return (data?.blocks || []).flatMap((block) =>
+    (block.paragraphs || []).flatMap((paragraph) =>
+      (paragraph.lines || []).flatMap((line) => line.words || [])));
 }

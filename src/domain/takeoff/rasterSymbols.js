@@ -21,6 +21,9 @@ export function rasterExtractScale(width, height, options = {}) {
   const h = Math.max(1, Number(height) || 1);
   const coarse = options.coarsePointer === true || (typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches));
   const budget = coarse ? 2_200_000 : 4_500_000;
+  // Letter-sized print-to-PDF files can contain a full construction sheet.
+  // A fixed 1.35x leaves tiny glyphs illegible. Bound *pixels*, not PDF points.
+  const requested = Math.min(4, Number(options.scale) > 0 ? Number(options.scale) : 3);
   return Math.min(requested, Math.sqrt(budget / (w * h)));
 }
 
@@ -33,15 +36,28 @@ export async function extractRasterSymbolCandidates(page, options = {}) {
   canvas.width = Math.max(1, Math.round(viewport.width));
   canvas.height = Math.max(1, Math.round(viewport.height));
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return [];
+  if (!ctx) { canvas.width = 1; canvas.height = 1; throw new Error("Could not allocate raster recognition canvas"); }
   try {
     await page.render({ canvasContext: ctx, viewport }).promise;
-  } catch {
+  } catch (error) {
     canvas.width = 1;
     canvas.height = 1;
-    return [];
+    throw error;
   }
-  const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  try {
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    if (options.worker) {
+      return await options.worker.run("raster", { data, width, height }, { transfer: [data.buffer] });
+    }
+    return rasterCandidatesFromPixels({ data, width, height });
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+}
+
+/** Pure connected-component extraction, executed off the UI thread. */
+export function rasterCandidatesFromPixels({ data, width, height }) {
   const step = 2;
   const gw = Math.ceil(width / step);
   const gh = Math.ceil(height / step);
@@ -76,8 +92,6 @@ export async function extractRasterSymbolCandidates(page, options = {}) {
     if(count<3 || long<0.16 || long>3.4 || short<0.06 || long/Math.max(short,0.01)>8) continue;
     out.push(boundsToCandidate(minX*step,minY*step,Math.min(width-1,(maxX+1)*step),Math.min(height-1,(maxY+1)*step),width,height));
   }
-  canvas.width = 1;
-  canvas.height = 1;
   return out;
 }
 
@@ -142,7 +156,12 @@ export async function hydratePagesRaster(pages, options = {}) {
     ? options.yieldToUi
     : () => new Promise((resolve) => setTimeout(resolve, 0));
   for (const page of pages || []) {
-    try { await hydrateRasterPaths(page, options); } catch { /* keep the rest of the set alive */ }
+    options.signal?.throwIfAborted();
+    options.onProgress?.(page);
+    try { await hydrateRasterPaths(page, options); } catch (error) {
+      options.signal?.throwIfAborted();
+      page.rasterError = String(error?.message || "Raster recognition failed");
+    }
     await yieldToUi();
   }
   return pages;

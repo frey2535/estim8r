@@ -11,8 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-// Local inspection never claims to modify source code or contact an AI backend.
-// Engineering changes require a separately authenticated server-side agent.
+// Work mode sends owner-authenticated diagnostics to owner-agent-chat.
+// That function holds the Cursor API key and starts a coding agent. This file does not.
 function readHistory() {
   try {
     const value = JSON.parse(sessionStorage.getItem(CURSOR_CHAT_STORAGE) || "{}");
@@ -21,6 +21,14 @@ function readHistory() {
 }
 function message(role, text) {
   return { id: `msg-${Date.now()}-${Math.random().toString(36).slice(2)}`, role, text, createdAt: Date.now() };
+}
+const WORK_STORAGE = "estim8r.ownerAgent.work";
+const ACTIVE_WORK = new Set(["CREATING", "RUNNING", "WAITING_FOR_BACKGROUND_WORK", "ACTIVE"]);
+function readWorkSession() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(WORK_STORAGE) || "{}");
+    return value && typeof value === "object" ? value : {};
+  } catch { return {}; }
 }
 function inspectionText(evidence, inspection) {
   const lines = [
@@ -45,12 +53,14 @@ export default function OwnerCursorChat() {
   });
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState(readHistory);
+  const [work, setWork] = useState(readWorkSession);
   const [inspecting, setInspecting] = useState(false);
   const [replying, setReplying] = useState(false);
   const [snapshot, setSnapshot] = useState(null);
   const [capture, setCapture] = useState(null);
   const [capturing, setCapturing] = useState(false);
   const listRef = useRef(null);
+  const reportedWork = useRef("");
   const screen = screenLabel(location.pathname);
 
   useEffect(() => { if (allowed) installOwnerChatEvidence(); }, [allowed]);
@@ -66,6 +76,37 @@ export default function OwnerCursorChat() {
     window.addEventListener("estim8r-open-owner-cursor-chat", onOpen);
     return () => window.removeEventListener("estim8r-open-owner-cursor-chat", onOpen);
   }, []);
+  useEffect(() => {
+    if (!ACTIVE_WORK.has(work.status) || !work.agentId || !work.runId || !supabase) return undefined;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (!token || cancelled) return;
+        const { data, error } = await supabase.functions.invoke("owner-agent-chat", {
+          headers: { Authorization: `Bearer ${token}` },
+          body: { action: "status", agentId: work.agentId, runId: work.runId },
+        });
+        if (cancelled || error || !data?.answer) return;
+        const next = {
+          agentId: data.agentId || work.agentId,
+          runId: data.runId || work.runId,
+          status: data.status || "",
+          url: data.url || "",
+          prUrl: data.prUrl || "",
+        };
+        setWork(next);
+        try { sessionStorage.setItem(WORK_STORAGE, JSON.stringify(next)); } catch { /* disabled */ }
+        const key = `${next.runId}:${next.status}:${next.prUrl}`;
+        if (!ACTIVE_WORK.has(next.status) && reportedWork.current !== key) {
+          reportedWork.current = key;
+          setMessages((current) => [...current, message("assistant", data.answer)]);
+        }
+      } catch { /* The next poll retries a transient status failure. */ }
+    }, 8000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [work.agentId, work.runId, work.status]);
 
   function inspect() {
     setInspecting(true);
@@ -118,10 +159,18 @@ export default function OwnerCursorChat() {
     try {
       if (!supabase) throw new Error("Sign-in service is not configured.");
       const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData?.session?.access_token) throw new Error("Sign in again to use AI chat.");
+      if (!sessionData?.session?.access_token) throw new Error("Sign in again to use work mode.");
+      const saved = readWorkSession();
       const { data, error } = await supabase.functions.invoke("owner-agent-chat", {
         headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
-        body: { message: text, history, context: collectOwnerChatEvidence(location.pathname) },
+        body: {
+          action: "turn",
+          message: text,
+          history,
+          context: collectOwnerChatEvidence(location.pathname),
+          agentId: saved.agentId || "",
+          runId: saved.runId || "",
+        },
       });
       if (error) {
         let detail = "";
@@ -131,18 +180,31 @@ export default function OwnerCursorChat() {
           detail = typeof payload?.error === "string" ? payload.error.slice(0, 240) : "";
         } catch { /* Gateway errors may not return JSON. */ }
         const status = error.context?.status;
+        if (status === 404 && detail.includes("not the Estim8r agent")) {
+          setWork({});
+          try { sessionStorage.removeItem(WORK_STORAGE); } catch { /* disabled */ }
+        }
         const hint = status === 401 ? "Supabase authentication was rejected."
           : status === 403 ? "Supabase identity is not authorized."
           : status === 404 ? "Function is missing from the configured Supabase project."
-          : status === 503 ? "A required function setting is missing."
-          : status === 502 ? "AI provider request failed; inspect function logs."
+          : status === 503 ? "Work mode is missing CURSOR_API_KEY or the owner allow-list on the function."
+          : status === 502 ? "The work agent could not be started. Check the function logs."
           : "Inspect the Edge Function logs and browser network request.";
-        throw new Error("AI request failed" + (status ? " (HTTP " + status + ")" : "") + ": " + (detail || hint));
+        throw new Error("Work request failed" + (status ? " (HTTP " + status + ")" : "") + ": " + (detail || hint));
       }
-      if (!data?.answer) throw new Error(data?.error || "The AI service did not return an answer.");
+      if (!data?.answer) throw new Error(data?.error || "The work agent did not return a status.");
+      const next = {
+        agentId: data.agentId || "",
+        runId: data.runId || "",
+        status: data.status || "",
+        url: data.url || "",
+        prUrl: data.prUrl || "",
+      };
+      setWork(next);
+      try { sessionStorage.setItem(WORK_STORAGE, JSON.stringify(next)); } catch { /* disabled */ }
       setMessages((current) => [...current, message("assistant", data.answer)]);
     } catch (error) {
-      setMessages((current) => [...current, message("assistant", `I couldn't connect to the AI service: ${error.message} No fix has been made.`)]);
+      setMessages((current) => [...current, message("assistant", `Work mode did not start: ${error.message} No code change was made.`)]);
     } finally { setReplying(false); }
   }
 
@@ -163,7 +225,8 @@ export default function OwnerCursorChat() {
           <Button type="button" size="icon" variant="ghost" onClick={() => setOpen(false)} aria-label="Close assistant"><X className="h-4 w-4" /></Button>
         </header>
         <div className="border-b border-border px-3 py-2 text-xs text-muted-foreground" data-testid="owner-cursor-chat-status">
-          <Activity className="mr-1 inline h-3.5 w-3.5" /> AI chat requires the authenticated owner-agent-chat service.
+          <Activity className="mr-1 inline h-3.5 w-3.5" /> Work mode inspects this screen and applies the correction in the Estim8r repository.
+          {work.status && <span className="block">Agent status: {work.status}{work.prUrl ? ` · ${work.prUrl}` : ""}</span>}
           {snapshot && <span className="block">Last inspected: {new Date(snapshot.evidence.capturedAt).toLocaleTimeString()} · {snapshot.result.findings.length} findings</span>}
         </div>
         <div className="flex flex-wrap gap-2 border-b border-border px-3 py-2">
@@ -177,14 +240,14 @@ export default function OwnerCursorChat() {
         </div>
         {capture && <div className="border-b border-border p-2"><div className="mb-1 flex justify-between text-xs"><span>Local preview — not shared</span><Button size="sm" variant="ghost" type="button" onClick={() => setCapture(null)}>Discard</Button></div><img src={capture} alt="Preview of current Estim8r workspace" className="max-h-44 w-full object-contain" /></div>}
         <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite">
-          {!messages.length && <p className="text-xs text-muted-foreground">Inspect this tab's errors, active drawing and estimate. No screenshot or external transmission occurs.</p>}
+          {!messages.length && <p className="text-xs text-muted-foreground">Describe what is wrong. Work mode sends the screen diagnostics and starts a coding agent on Estim8r. A pull request is opened when the correction is ready.</p>}
           {messages.map((item) => <div key={item.id} className={cn("whitespace-pre-wrap rounded-xl px-3 py-2 text-xs",
             item.role === "user" ? "ml-6 bg-blue-600 text-white" : "mr-6 bg-muted text-foreground")}>{item.text}</div>)}
         </div>
         <form onSubmit={send} className="border-t border-border p-2">
           <Textarea data-testid="owner-cursor-chat-input" value={draft} onChange={(event) => setDraft(event.target.value)}
-            placeholder="Ask a question about Estim8r…" className="min-h-[64px] resize-none" />
-          <div className="mt-2 flex justify-end"><Button type="submit" size="sm" disabled={!draft.trim() || replying}><Send className="mr-1 h-3.5 w-3.5" /> {replying ? "Thinking…" : "Send"}</Button></div>
+            placeholder="Describe what Estim8r should fix…" className="min-h-[64px] resize-none" />
+          <div className="mt-2 flex justify-end"><Button type="submit" size="sm" disabled={!draft.trim() || replying}><Send className="mr-1 h-3.5 w-3.5" /> {replying ? "Starting…" : "Fix it"}</Button></div>
         </form>
       </aside>}
     </>

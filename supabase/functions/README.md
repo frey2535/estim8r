@@ -1,5 +1,21 @@
 # Estim8r Edge Functions
 
+## `owner-agent-chat`
+
+Owner-only work mode. A signed-in platform owner message launches a Cursor cloud agent in `agent` mode against `frey2535/estim8r`. The agent inspects the repo, makes the correction, and opens a pull request. The browser never receives the Cursor API key.
+
+Required secrets:
+
+- `CURSOR_API_KEY` — Cursor user or service-account API key
+- `ESTIM8R_AGENT_OWNER_EMAILS` — comma-separated owner emails allowed to start work mode
+
+The Edge Function secrets page stores these values. It does not publish function code. A push to `main` that changes `supabase/functions/owner-agent-chat/` runs `.github/workflows/deploy-owner-agent.yml`, which deploys this function with the repository secret `SUPABASE_ACCESS_TOKEN`.
+
+```bash
+supabase secrets set CURSOR_API_KEY=... ESTIM8R_AGENT_OWNER_EMAILS=owner@example.com --project-ref gqdxvctvufalunaaopyj
+supabase functions deploy owner-agent-chat --project-ref gqdxvctvufalunaaopyj --use-api
+```
+
 ## `search-supplier-catalog`
 
 Server proxy for live distributor catalog search. The browser never receives supplier API keys.

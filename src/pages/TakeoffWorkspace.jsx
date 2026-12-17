@@ -962,7 +962,7 @@ export default function TakeoffWorkspace() {
           },
         });
         controller.signal.throwIfAborted();
-        const docs = await readDrawingDocuments(bytes, { extractedPages });
+        const docs = await readDrawingDocuments(bytes, { extractedPages, indexedPages: pages });
         controller.signal.throwIfAborted();
         return { pages, docs };
       } finally {

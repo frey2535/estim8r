@@ -321,6 +321,54 @@ export function pagePlanType(page) {
  * @param {any} items
  * @param {any} yTolerance
  */
+/**
+ * Cluster takeoff page tokens (0–100 sheet coordinates) into OCR rows.
+ * @param {any} tokens
+ * @param {number} yTolerance
+ */
+export function clusterPercentTokenRows(tokens = [], yTolerance = 1.35) {
+  const sorted = [...tokens].sort((a, b) => a.y - b.y || a.x - b.x);
+  const rows = [];
+  for (const token of sorted) {
+    const text = String(token?.text || "").trim();
+    if (!text) continue;
+    const last = rows[rows.length - 1];
+    if (last && Math.abs(last.y - token.y) <= yTolerance) last.tokens.push(text);
+    else rows.push({ y: token.y, tokens: [text] });
+  }
+  return rows.filter((row) => row.tokens.length);
+}
+
+/**
+ * Parse legend / schedule symbols from an indexed AI page (post-OCR tokens).
+ * @param {any} page
+ */
+export function parseDrawingSymbolsFromIndexedPage(page) {
+  const symbols = [];
+  const scheduleItems = [];
+  if (!page) return { symbols, scheduleItems };
+  const tokenBlob = (page.tokens || []).map((token) => token.text).filter(Boolean).join("\n");
+  let kind = String(page.kind || "").toLowerCase();
+  const inferred = classifyPageText(tokenBlob);
+  if (kind === "drawing" || kind === "other") {
+    if (inferred && inferred !== "other" && inferred !== "cover" && inferred !== "index") kind = inferred;
+  }
+  if (kind === "drawing") return { symbols, scheduleItems };
+  const rows = clusterPercentTokenRows(page.tokens || []);
+  if (rows.length < 2 && tokenBlob.trim().length < 12) return { symbols, scheduleItems };
+  const pageNumber = Number(page.page) || 0;
+  if (kind === "legend") {
+    symbols.push(...parseLegendRows(rows, { hasQtyColumn: hasPrintedQtyHeader(rows) }).map((item) => ({ ...item, page: pageNumber })));
+  }
+  if (kind === "lighting-schedule" || kind === "device-schedule" || kind === "equipment-schedule" || kind === "spec") {
+    scheduleItems.push(...parseScheduleRows(rows, kind).map((item) => ({ ...item, page: pageNumber })));
+    if (kind === "spec" || kind === "legend") {
+      symbols.push(...parseLegendRows(rows).map((item) => ({ ...item, page: pageNumber })));
+    }
+  }
+  return { symbols, scheduleItems };
+}
+
 export function clusterTextRows(items, yTolerance = 3.5) {
   const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
   const rows = [];
@@ -461,6 +509,7 @@ export async function readDrawingDocuments(fileBytes, options = {}) {
   const { getPdfDocument } = await import("@/lib/pdf-document");
   const { parseTitleBlock, titleBlockRowsFromItems } = await import("@/domain/estimate/fromDrawings");
   const supplied = options.extractedPages;
+  const indexedPages = options.indexedPages || [];
   const pdf = supplied ? null : await getPdfDocument(fileBytes);
   const pages = [];
   const symbols = [];
@@ -516,7 +565,16 @@ export async function readDrawingDocuments(fileBytes, options = {}) {
       if (titleText.trim()) titleParts.push(titleText);
     }
 
-    if (kind === "drawing") continue;
+  if (indexedPages.length) {
+    const indexed = indexedPages[pageNumber - 1];
+    if (indexed?.tokens?.length) {
+      const parsed = parseDrawingSymbolsFromIndexedPage(indexed);
+      symbols.push(...parsed.symbols);
+      scheduleItems.push(...parsed.scheduleItems);
+    }
+  }
+
+  if (kind === "drawing") continue;
     if (items.length < 3 || text.trim().length < 12) {
       notes.push(`Sheet ${pageNumber} looks like a ${kind.replaceAll("-", " ")} but has no extractable text layer. Type devices in manually — Estim8r will not invent them.`);
       continue;

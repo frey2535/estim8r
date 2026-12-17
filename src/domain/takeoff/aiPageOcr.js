@@ -1,5 +1,5 @@
-import { looksLikeElectricalPlan } from "./drawing-docs.js";
-import { tradeFromSheetId } from "./sheetDiscipline.js";
+import { inferElectricalPlanTypeFromSheetId, looksLikeElectricalPlan } from "./drawing-docs.js";
+import { electricalSheetLooksLikePlan, tradeFromSheetId } from "./sheetDiscipline.js";
 
 const LEGEND_KINDS = new Set([
   "legend",
@@ -28,8 +28,12 @@ export function shouldRunFullPageOcr(page, options = {}) {
   if (discipline === "electrical" || fromId === "electrical") return true;
   if (looksLikeElectricalPlan(page)) return true;
   const trade = String(options.trade || "").toLowerCase();
-  if (trade === "electrical" && (!discipline || discipline === "unknown")) {
-    return fromId === "electrical" || looksLikeElectricalPlan({ sheetId, tokens: page.tokens, kind });
+  if (trade === "electrical") {
+    const nonElectrical = discipline && discipline !== "unknown" && discipline !== "electrical" && fromId !== "electrical";
+    if (nonElectrical && !LEGEND_KINDS.has(kind)) return false;
+    if (fromId === "electrical" || looksLikeElectricalPlan({ sheetId, tokens: page.tokens, kind })) return true;
+    if (inferElectricalPlanTypeFromSheetId(sheetId) || electricalSheetLooksLikePlan(sheetId)) return true;
+    if (!discipline || discipline === "unknown") return false;
   }
   return false;
 }

@@ -55,6 +55,8 @@ jobs:
         run: node src/domain/takeoff/detectionRecord.test.js
       - name: 121 Madison 85-page sheet index and discipline regression
         run: node src/domain/takeoff/121MadisonRegression.test.js
+      - name: Image-only OCR budget and Madison indexed legend
+        run: node src/domain/takeoff/aiPageOcr.test.js && node src/domain/takeoff/madisonIndexedLegend.test.js
       - name: Symbol interior fill and perimeter
         run: node src/domain/takeoff/trueSymbolFill.test.js
       - name: Plan vs schedule reconciliation

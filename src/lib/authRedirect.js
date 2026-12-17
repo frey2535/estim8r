@@ -138,6 +138,10 @@ export function describeAuthError(error, { google = false, supabaseUrl } = {}) {
   const status = Number(error?.status || error?.code) || null;
   const callback = supabaseCallbackUrl(supabaseUrl || envSupabaseUrl());
 
+  if (String(error?.code || "") === "PGRST003" || status === 504 || /timed out acquiring connection|connection pool|gateway timeout/i.test(message)) {
+    return "Your account could not be loaded because the Estim8r database is busy. Your credentials may already be verified. Wait a moment and retry; do not reset your password.";
+  }
+
   if (/redirect_uri_mismatch/i.test(message)) {
     return `Google rejected the OAuth redirect URI. In Google Cloud, the Web client's Authorized redirect URI must be exactly ${callback} — not the Estim8r site.`;
   }

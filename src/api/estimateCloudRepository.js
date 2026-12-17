@@ -1,4 +1,5 @@
 import { requireSupabase } from "@/api/supabaseClient";
+import { equivalentEstimatePayload } from "@/domain/estimate/cloudSaveGuard";
 import { writeEstimate, readEstimate, registerCloudEstimateSnapshot } from "@/domain/estimate/estimateStore";
 
 async function currentOrg() {
@@ -78,8 +79,8 @@ function readBaseline(key) {
 export function decideCloudRefresh(local, baseline, remote) {
   if (!local) return "import";
   if (local.id !== remote.id) return "conflict";
-  if (JSON.stringify(local) === JSON.stringify(remote)) return "unchanged";
-  if (!baseline || JSON.stringify(local) !== JSON.stringify(baseline)) return "conflict";
+  if (equivalentEstimatePayload(local, remote)) return "unchanged";
+  if (!baseline || !equivalentEstimatePayload(local, baseline)) return "conflict";
   return "refresh";
 }
 
@@ -103,7 +104,7 @@ export async function importCloudEstimates(rows) {
       conflicts.push(estimate.id);
       continue;
     }
-    if (!local || JSON.stringify(local) !== JSON.stringify(estimate)) {
+    if (!local || !equivalentEstimatePayload(local, estimate)) {
       writeEstimate(estimate, { skipCloud: true });
       imported.push(estimate);
     }

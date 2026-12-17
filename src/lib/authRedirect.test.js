@@ -53,6 +53,7 @@ clearAuthCallbackParams(new URL("https://estim8r.currentflowconsulting.org/login
 assert(replacement.url === "/login?from=buildr#section" && replacement.state.idx === 1, "clear failed callback, preserve Buildr routing and history");
 clearAuthCallbackParams(new URL("https://estim8r.currentflowconsulting.org/login?email=a%40b.test#code=old&state=old"), callbackHistory);
 assert(replacement.url === "/login?email=a%40b.test", "clear fragment callback before email retry");
+assert(describeAuthError({code:"PGRST003", message:"Timed out acquiring connection from connection pool."}).includes("database is busy"), "report a database pool error, not invalid credentials");
 assert(hasAuthCode("?code=abc&state=xyz"), "pkce code is detected");
 assert(isSignedOutAuthError(new Error("Auth session missing!")), "missing session is signed out, not a login failure");
 assert(!isSignedOutAuthError(new Error("Invalid login credentials")), "bad password stays a real error");

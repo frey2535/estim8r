@@ -12,7 +12,7 @@ import { isDrawingPickerOpen } from "@/domain/takeoff/drawingUpload";
 
 /** @type {React.Context<any>} */
 const AuthContext = createContext(null);
-const AUTH_STARTUP_TIMEOUT_MS = 10000;
+const AUTH_STARTUP_TIMEOUT_MS = 15000; // Allow the Data API to return its specific pool-acquisition error.
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);

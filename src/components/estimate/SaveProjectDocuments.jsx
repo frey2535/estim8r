@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,6 +64,30 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
   const lastRun = useRef("");
   const promptedFor = useRef("");
   const backupInput = useRef(null);
+  const lastCloudId = useRef("");
+  const [cloudStatus, setCloudStatus] = useState("");
+
+  useEffect(() => {
+    const matches = (event) => {
+      const id = estimate?.id || readEstimate(fileName, fileSize)?.id || lastCloudId.current;
+      return Boolean(id && (event.detail?.estimateId === id || event.detail?.estimateIds?.includes(id)));
+    };
+    const onConflict = (event) => {
+      if (matches(event)) setCloudStatus("Company sync paused: this estimate changed on another device. Your local draft is preserved. Open the latest company estimate from the Estimates folder to reconcile it.");
+    };
+    const onError = (event) => {
+      if (matches(event)) setCloudStatus("Company sync is unavailable. Your local draft is saved. Wait and retry; do not clear browser data.");
+    };
+    const onSaved = (event) => { if (matches(event)) setCloudStatus(""); };
+    window.addEventListener("estim8r-cloud-sync-conflict", onConflict);
+    window.addEventListener("estim8r-cloud-sync-error", onError);
+    window.addEventListener("estim8r-cloud-sync-saved", onSaved);
+    return () => {
+      window.removeEventListener("estim8r-cloud-sync-conflict", onConflict);
+      window.removeEventListener("estim8r-cloud-sync-error", onError);
+      window.removeEventListener("estim8r-cloud-sync-saved", onSaved);
+    };
+  }, [fileName, fileSize, estimate?.id]);
 
   function setOk(message) {
     setStatusKind("ok");
@@ -78,7 +102,7 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
   function persistDraft(name, extra = {}) {
     const storageName = extra.fileName || estimateFileNameForSave({ fileName, projectName: name });
     const current = storedEstimate(estimate, storageName, fileSize);
-    return writeEstimate({
+    const saved = writeEstimate({
       ...current,
       ...estimate,
       ...extra,
@@ -91,6 +115,8 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
         projectName: name,
       },
     });
+    lastCloudId.current = saved.id;
+    return saved;
   }
 
   async function saveLocal(extra = {}, name = projectName) {
@@ -419,6 +445,7 @@ export default function SaveProjectDocuments({ estimate, onProjectName }) {
             ? "Saves the estimate, drawings, and markup pages under this project name."
             : "Saves this estimate without drawings or takeoff."))}
       </p>
+      {cloudStatus && <p role="alert" className="text-sm text-destructive">{cloudStatus}</p>}
       <AlertDialog open={nameOpen} onOpenChange={setNameOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

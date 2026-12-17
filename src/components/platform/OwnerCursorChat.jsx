@@ -1,255 +1,324 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Activity, Bot, Camera, Loader2, Minimize2, Play, RefreshCw, Send, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { supabase } from "@/api/supabaseClient";
-import { CURSOR_CHAT_STORAGE, canUseOwnerCursorChat, screenLabel } from "@/lib/ownerCursorChat";
+import { CURSOR_CHAT_STORAGE, canUseOwnerCursorChat } from "@/lib/ownerCursorChat";
 import { collectOwnerChatEvidence, installOwnerChatEvidence } from "@/lib/ownerChatEvidence";
-import { inspectOwnerEvidence } from "@/lib/ownerChatInspector";
-import { dispatchOwnerAiTakeoff } from "@/api/cursorSession";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
+import SisterCursorAgentPanel, { SisterCursorAgentLauncher } from "@/components/platform/SisterCursorAgentPanel";
+import {
+  createCursorSession,
+  emptyAgentState,
+  migrateLegacyChat,
+  readAgentState,
+  writeAgentState,
+} from "@/lib/sisterCursorAgent/sessions";
 
-// Work mode sends owner-authenticated diagnostics to owner-agent-chat.
-// That function holds the Cursor API key and starts a coding agent. This file does not.
-function readHistory() {
-  try {
-    const value = JSON.parse(sessionStorage.getItem(CURSOR_CHAT_STORAGE) || "{}");
-    return Array.isArray(value.messages) ? value.messages : [];
-  } catch { return []; }
-}
-function message(role, text) {
-  return { id: `msg-${Date.now()}-${Math.random().toString(36).slice(2)}`, role, text, createdAt: Date.now() };
-}
+const STATE_KEY = "estim8r.cursor.agent.state";
+const PANEL_KEY = "estim8r.cursor.agent.panel";
 const WORK_STORAGE = "estim8r.ownerAgent.work";
+const OPEN_KEY = "estim8r.cursor.chatOpen";
 const ACTIVE_WORK = new Set(["CREATING", "RUNNING", "WAITING_FOR_BACKGROUND_WORK", "ACTIVE"]);
-function readWorkSession() {
+const MODEL_LABEL = "composer-2.5";
+
+function readJson(storage, key) {
   try {
-    const value = JSON.parse(sessionStorage.getItem(WORK_STORAGE) || "{}");
-    return value && typeof value === "object" ? value : {};
-  } catch { return {}; }
+    const value = JSON.parse(storage.getItem(key) || "null");
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
 }
-function inspectionText(evidence, inspection) {
-  const lines = [
-    `Live inspection: ${inspection.screen} (${evidence.pathname})`,
-    evidence.visible?.heading ? `Heading: ${evidence.visible.heading}` : "",
-    evidence.takeoff?.present ? `Drawing: ${evidence.takeoff.name || "unnamed"}, sheet ${evidence.takeoff.page || 1}` : "",
-    evidence.estimate?.present ? `Estimate: ${evidence.estimate.projectName || "active"}, ${evidence.estimate.lineCount} lines` : "",
-    `Recent errors/validation issues: ${inspection.findings.length}`,
-    `Open dialogs: ${evidence.workspace?.dialogs || 0}`,
-    evidence.workspace?.controls?.length ? `Visible controls: ${evidence.workspace.controls.map((item) => item.label).join(", ").slice(0, 450)}` : "",
-    ...inspection.findings.slice(0, 5).map((item) => `• ${item.what} [${item.file}]`),
-  ].filter(Boolean);
-  if (!inspection.findings.length) lines.push("No captured errors or invalid fields on this tab. This does not verify that the feature works.");
-  return lines.join("\n");
+
+function loadInitialState() {
+  try {
+    const stored = readAgentState(sessionStorage, STATE_KEY);
+    if (stored?.sessions?.length) return stored;
+    const legacy = readJson(sessionStorage, CURSOR_CHAT_STORAGE);
+    const work = readJson(sessionStorage, WORK_STORAGE) || {};
+    const migrated = migrateLegacyChat(legacy?.messages, work);
+    const open = sessionStorage.getItem(OPEN_KEY) === "1";
+    if (!migrated) return { ...emptyAgentState(), open };
+    return { open, activeId: migrated.id, input: "", attachShot: true, sessions: [migrated] };
+  } catch {
+    return emptyAgentState();
+  }
 }
+
+async function captureScreen() {
+  const root = document.body;
+  const { default: html2canvas } = await import("html2canvas");
+  const canvas = await html2canvas(root, {
+    backgroundColor: "#ffffff",
+    logging: false,
+    useCORS: false,
+    scale: Math.min(1, 1280 / Math.max(root.clientWidth, 1)),
+    onclone: (clonedDocument) => {
+      clonedDocument.querySelectorAll("[data-sister-cursor-agent], input, textarea, select, [contenteditable], [data-private], [data-sensitive]").forEach((el) => {
+        el.style.setProperty("visibility", "hidden", "important");
+      });
+    },
+  });
+  return canvas.toDataURL("image/jpeg", 0.72);
+}
+
+function workError(error, detail) {
+  const status = error?.context?.status;
+  const hint = status === 401 ? "Supabase authentication was rejected."
+    : status === 403 ? "Supabase identity is not authorized."
+    : status === 404 ? "Function is missing from the configured Supabase project."
+    : status === 503 ? "Work mode is missing CURSOR_API_KEY or the owner allow-list on the function."
+    : status === 502 ? "The work agent could not be started."
+    : "Inspect the Edge Function logs and browser network request.";
+  return `Work request failed${status ? ` (HTTP ${status})` : ""}: ${detail || hint}`;
+}
+
 export default function OwnerCursorChat() {
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
   const allowed = isAuthenticated && canUseOwnerCursorChat(user);
-  const [open, setOpen] = useState(() => {
-    try { return sessionStorage.getItem("estim8r.cursor.chatOpen") === "1"; } catch { return false; }
-  });
-  const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState(readHistory);
-  const [work, setWork] = useState(readWorkSession);
-  const [inspecting, setInspecting] = useState(false);
-  const [replying, setReplying] = useState(false);
-  const [snapshot, setSnapshot] = useState(null);
-  const [capture, setCapture] = useState(null);
-  const [capturing, setCapturing] = useState(false);
-  const listRef = useRef(null);
+  const [state, setState] = useState(loadInitialState);
+  const [busy, setBusy] = useState(false);
+  const [streamText, setStreamText] = useState("");
+  const [configured, setConfigured] = useState(true);
+  const [configMessage, setConfigMessage] = useState("");
   const reportedWork = useRef("");
-  const screen = screenLabel(location.pathname);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const active = state.sessions.find((session) => session.id === state.activeId) || null;
 
   useEffect(() => { if (allowed) installOwnerChatEvidence(); }, [allowed]);
   useEffect(() => {
-    try { sessionStorage.setItem("estim8r.cursor.chatOpen", open ? "1" : "0"); } catch { /* disabled */ }
-  }, [open]);
+    const timer = window.setTimeout(() => {
+      try { writeAgentState(sessionStorage, STATE_KEY, stateRef.current); } catch { /* private mode */ }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [state]);
   useEffect(() => {
-    try { sessionStorage.setItem(CURSOR_CHAT_STORAGE, JSON.stringify({ messages: messages.slice(-60) })); } catch { /* disabled */ }
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages, open]);
-  useEffect(() => {
-    const onOpen = () => setOpen(true);
+    const onOpen = () => setState((current) => ({ ...current, open: true }));
     window.addEventListener("estim8r-open-owner-cursor-chat", onOpen);
     return () => window.removeEventListener("estim8r-open-owner-cursor-chat", onOpen);
   }, []);
-  useEffect(() => {
-    if (!ACTIVE_WORK.has(work.status) || !work.agentId || !work.runId || !supabase) return undefined;
-    let cancelled = false;
-    const timer = setInterval(async () => {
+
+  function patchActive(patch) {
+    setState((current) => ({
+      ...current,
+      sessions: current.sessions.map((session) => (
+        session.id === current.activeId ? { ...session, ...patch(session) } : session
+      )),
+    }));
+  }
+
+  async function invoke(body) {
+    if (!supabase) throw new Error("Sign-in service is not configured.");
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) throw new Error("Sign in again to use work mode.");
+    const { data, error } = await supabase.functions.invoke("owner-agent-chat", {
+      headers: { Authorization: `Bearer ${token}` },
+      body,
+    });
+    if (error) {
+      let detail = "";
       try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData?.session?.access_token;
-        if (!token || cancelled) return;
-        const { data, error } = await supabase.functions.invoke("owner-agent-chat", {
-          headers: { Authorization: `Bearer ${token}` },
-          body: { action: "status", agentId: work.agentId, runId: work.runId },
-        });
-        if (cancelled || error || !data?.answer) return;
-        const next = {
-          agentId: data.agentId || work.agentId,
-          runId: data.runId || work.runId,
-          status: data.status || "",
-          url: data.url || "",
-          prUrl: data.prUrl || "",
-        };
-        setWork(next);
-        try { sessionStorage.setItem(WORK_STORAGE, JSON.stringify(next)); } catch { /* disabled */ }
-        const key = `${next.runId}:${next.status}:${next.prUrl}`;
-        if (!ACTIVE_WORK.has(next.status) && reportedWork.current !== key) {
+        const payload = error.context && typeof error.context.json === "function" ? await error.context.json() : null;
+        detail = typeof payload?.error === "string" ? payload.error.slice(0, 240) : "";
+      } catch { /* Gateway errors may not return JSON. */ }
+      if (error.context?.status === 404 && detail.includes("not the Estim8r agent")) {
+        patchActive(() => ({ agentId: "", runId: "", status: "" }));
+      }
+      if (error.context?.status === 503) {
+        setConfigured(false);
+        setConfigMessage(detail || "Work mode is not configured.");
+      }
+      throw new Error(workError(error, detail));
+    }
+    return data;
+  }
+
+  async function refreshStatus() {
+    if (!supabase) return;
+    const current = stateRef.current.sessions.find((session) => session.id === stateRef.current.activeId);
+    try {
+      const data = await invoke({
+        action: current?.agentId && current?.runId ? "status" : "turn",
+        message: current?.agentId ? undefined : "work mode ping",
+        agentId: current?.agentId || "",
+        runId: current?.runId || "",
+      });
+      setConfigured(true);
+      setConfigMessage("");
+      if (current?.agentId && data?.answer && !ACTIVE_WORK.has(data.status)) {
+        const key = `${data.runId}:${data.status}:${data.prUrl}:${data.answer}`;
+        if (reportedWork.current !== key) {
           reportedWork.current = key;
-          setMessages((current) => [...current, message("assistant", data.answer)]);
+          patchActive((session) => ({
+            agentId: data.agentId || session.agentId,
+            runId: data.runId || session.runId,
+            status: data.status || "",
+            url: data.url || session.url,
+            prUrl: data.prUrl || session.prUrl,
+            error: "",
+            messages: session.messages.some((item) => item.content === data.answer)
+              ? session.messages
+              : [...session.messages, { id: `msg-${Date.now()}`, role: "assistant", content: data.answer, prUrl: data.prUrl || "" }],
+          }));
+        }
+      }
+    } catch (error) {
+      if (!String(error.message || "").includes("HTTP 503")) {
+        patchActive(() => ({ error: error.message }));
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!state.open || !allowed) return undefined;
+    refreshStatus();
+    return undefined;
+    // Refresh once when the panel opens. Later polls cover an active run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.open, allowed]);
+
+  useEffect(() => {
+    if (!allowed || !ACTIVE_WORK.has(active?.status) || !active?.agentId || !active?.runId) return undefined;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const data = await invoke({ action: "status", agentId: active.agentId, runId: active.runId });
+        if (cancelled || !data?.answer) return;
+        const key = `${active.id}:${data.runId}:${data.status}:${data.prUrl}`;
+        patchActive((session) => {
+          const finished = !ACTIVE_WORK.has(data.status);
+          const already = session.messages.some((item) => item.content === data.answer);
+          return {
+            agentId: data.agentId || session.agentId,
+            runId: data.runId || session.runId,
+            status: data.status || "",
+            url: data.url || session.url,
+            prUrl: data.prUrl || session.prUrl,
+            messages: finished && !already && reportedWork.current !== key
+              ? [...session.messages, { id: `msg-${Date.now()}`, role: "assistant", content: data.answer, prUrl: data.prUrl || "" }]
+              : session.messages,
+          };
+        });
+        if (!ACTIVE_WORK.has(data.status)) {
+          reportedWork.current = key;
+          setStreamText("");
         }
       } catch { /* The next poll retries a transient status failure. */ }
     }, 8000);
-    return () => { cancelled = true; clearInterval(timer); };
-  }, [work.agentId, work.runId, work.status]);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [allowed, active?.id, active?.agentId, active?.runId, active?.status]);
 
-  function inspect() {
-    setInspecting(true);
-    try {
-      const evidence = collectOwnerChatEvidence(location.pathname);
-      const result = inspectOwnerEvidence(evidence, "inspect this screen");
-      setSnapshot({ evidence, result });
-      setMessages((current) => [...current, message("assistant", inspectionText(evidence, result))]);
-    } finally { setInspecting(false); }
+  function newSession() {
+    const current = stateRef.current;
+    const existing = current.sessions.find((session) => session.id === current.activeId);
+    if (existing && !existing.messages.length && !existing.agentId) return;
+    const created = createCursorSession();
+    setState((prev) => ({ ...prev, activeId: created.id, input: "", sessions: [...prev.sessions, created] }));
+    setStreamText("");
   }
-  async function captureWorkspace() {
-    setCapturing(true);
-    try {
-      const root = document.querySelector("main");
-      if (!root) throw new Error("No main workspace is available for visual capture.");
-      const { default: html2canvas } = await import("html2canvas");
-      const canvas = await html2canvas(root, {
-        backgroundColor: null,
-        logging: false,
-        useCORS: false,
-        scale: Math.min(1, 1200 / Math.max(root.clientWidth, 1)),
-        onclone: (clonedDocument) => {
-          clonedDocument.querySelectorAll("input, textarea, select, [contenteditable], [data-private], [data-sensitive]").forEach((el) => {
-            el.style.setProperty("visibility", "hidden", "important");
-          });
-        },
-      });
-      setCapture(canvas.toDataURL("image/png"));
-      setMessages((current) => [...current, message("assistant", "Local workspace preview captured. Review it below. The image has not been uploaded or sent to an AI service. Inputs and editable fields are hidden; other customer information may still be visible.")]);
-    } catch (error) {
-      setMessages((current) => [...current, message("assistant", `Workspace capture failed: ${error?.message || "unknown error"}. No image was sent.`)]);
-    } finally { setCapturing(false); }
-  }
-  function runTakeoff() {
-    if (!location.pathname.startsWith("/takeoff")) {
-      setMessages((current) => [...current, message("assistant", "Open the Takeoff workspace before running AI Assist.")]);
-      return;
+
+  async function send() {
+    const text = stateRef.current.input.trim();
+    if (!text || busy) return;
+    let sessionId = stateRef.current.activeId;
+    let saved = stateRef.current.sessions.find((session) => session.id === sessionId);
+    if (!saved) {
+      saved = createCursorSession();
+      sessionId = saved.id;
+      setState((prev) => ({ ...prev, activeId: saved.id, sessions: [...prev.sessions, saved] }));
     }
-    dispatchOwnerAiTakeoff();
-    setMessages((current) => [...current, message("assistant", "Requested AI Assist on the active Takeoff workspace. Check its on-screen result; detection success is not yet verified.")]);
-  }
-  async function send(event) {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text || replying) return;
-    setDraft("");
-    const history = messages.slice(-8).map(({ role, text: content }) => ({ role, text: content }));
-    setMessages((current) => [...current, message("user", text)]);
-    setReplying(true);
+    setBusy(true);
+    setStreamText("");
+    let screenshot = "";
     try {
-      if (!supabase) throw new Error("Sign-in service is not configured.");
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData?.session?.access_token) throw new Error("Sign in again to use work mode.");
-      const saved = readWorkSession();
-      const { data, error } = await supabase.functions.invoke("owner-agent-chat", {
-        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
-        body: {
-          action: "turn",
-          message: text,
-          history,
-          context: collectOwnerChatEvidence(location.pathname),
-          agentId: saved.agentId || "",
-          runId: saved.runId || "",
+      if (stateRef.current.attachShot) screenshot = await captureScreen();
+      const history = (saved.messages || []).slice(-8).map(({ role, content }) => ({ role, text: content }));
+      const userMessage = { id: `msg-${Date.now()}`, role: "user", content: text, screenshot };
+      setState((prev) => ({
+        ...prev,
+        input: "",
+        sessions: prev.sessions.map((session) => (
+          session.id === sessionId ? { ...session, error: "", messages: [...session.messages, userMessage] } : session
+        )),
+      }));
+      const evidence = collectOwnerChatEvidence(location.pathname);
+      const data = await invoke({
+        action: "turn",
+        message: text,
+        history,
+        context: {
+          ...evidence,
+          screenshotAttached: Boolean(screenshot),
+          screenshotNote: screenshot ? "Owner attached a viewport screenshot in the chat. Inputs were hidden. The image itself is not in this payload." : "",
         },
+        agentId: saved.agentId || "",
+        runId: saved.runId || "",
       });
-      if (error) {
-        let detail = "";
-        try {
-          const response = error.context;
-          const payload = response && typeof response.json === "function" ? await response.json() : null;
-          detail = typeof payload?.error === "string" ? payload.error.slice(0, 240) : "";
-        } catch { /* Gateway errors may not return JSON. */ }
-        const status = error.context?.status;
-        if (status === 404 && detail.includes("not the Estim8r agent")) {
-          setWork({});
-          try { sessionStorage.removeItem(WORK_STORAGE); } catch { /* disabled */ }
-        }
-        const hint = status === 401 ? "Supabase authentication was rejected."
-          : status === 403 ? "Supabase identity is not authorized."
-          : status === 404 ? "Function is missing from the configured Supabase project."
-          : status === 503 ? "Work mode is missing CURSOR_API_KEY or the owner allow-list on the function."
-          : status === 502 ? "The work agent could not be started. Check the function logs."
-          : "Inspect the Edge Function logs and browser network request.";
-        throw new Error("Work request failed" + (status ? " (HTTP " + status + ")" : "") + ": " + (detail || hint));
-      }
       if (!data?.answer) throw new Error(data?.error || "The work agent did not return a status.");
-      const next = {
-        agentId: data.agentId || "",
-        runId: data.runId || "",
-        status: data.status || "",
-        url: data.url || "",
-        prUrl: data.prUrl || "",
-      };
-      setWork(next);
-      try { sessionStorage.setItem(WORK_STORAGE, JSON.stringify(next)); } catch { /* disabled */ }
-      setMessages((current) => [...current, message("assistant", data.answer)]);
+      setConfigured(true);
+      setState((prev) => ({
+        ...prev,
+        sessions: prev.sessions.map((session) => (
+          session.id === sessionId
+            ? {
+              ...session,
+              agentId: data.agentId || "",
+              runId: data.runId || "",
+              status: data.status || "",
+              url: data.url || "",
+              prUrl: data.prUrl || "",
+              error: "",
+              messages: [...session.messages, { id: `msg-${Date.now()}-a`, role: "assistant", content: data.answer, prUrl: data.prUrl || "" }],
+            }
+            : session
+        )),
+      }));
+      if (!ACTIVE_WORK.has(data.status)) setStreamText("");
     } catch (error) {
-      setMessages((current) => [...current, message("assistant", `Work mode did not start: ${error.message} No code change was made.`)]);
-    } finally { setReplying(false); }
+      setStreamText("");
+      setState((prev) => ({
+        ...prev,
+        sessions: prev.sessions.map((session) => (
+          session.id === sessionId ? { ...session, error: `${error.message} No code change was made.` } : session
+        )),
+      }));
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!allowed) return null;
+  if (!state.open) return <SisterCursorAgentLauncher onOpen={() => setState((current) => ({ ...current, open: true }))} />;
+
   return (
-    <>
-      {!open && <button type="button" data-testid="owner-cursor-chat-open" onClick={() => setOpen(true)}
-        className="fixed z-40 right-3 top-[calc(4.5rem+env(safe-area-inset-top))] lg:top-auto lg:bottom-6 flex h-11 w-11 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg dark:bg-orange-500">
-        <Bot className="h-5 w-5" /><span className="sr-only">Open owner workspace assistant</span>
-      </button>}
-      {open && <aside data-testid="owner-cursor-chat"
-        className={cn("fixed z-[60] flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl",
-          "inset-x-2 top-[calc(4rem+env(safe-area-inset-top))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:left-auto lg:right-3 lg:top-16 lg:bottom-6 lg:w-[25rem]")}>
-        <header className="flex items-center justify-between border-b border-border px-3 py-2">
-          <div><p className="text-sm font-semibold">Owner workspace assistant</p>
-            <p className="text-xs text-muted-foreground">Viewing context: {screen}</p></div>
-          <Button type="button" size="icon" variant="ghost" onClick={() => setOpen(false)} aria-label="Minimize assistant"><Minimize2 className="h-4 w-4" /></Button>
-          <Button type="button" size="icon" variant="ghost" onClick={() => setOpen(false)} aria-label="Close assistant"><X className="h-4 w-4" /></Button>
-        </header>
-        <div className="border-b border-border px-3 py-2 text-xs text-muted-foreground" data-testid="owner-cursor-chat-status">
-          <Activity className="mr-1 inline h-3.5 w-3.5" /> Work mode inspects this screen and applies the correction in the Estim8r repository.
-          {work.status && <span className="block">Agent status: {work.status}{work.prUrl ? ` · ${work.prUrl}` : ""}</span>}
-          {snapshot && <span className="block">Last inspected: {new Date(snapshot.evidence.capturedAt).toLocaleTimeString()} · {snapshot.result.findings.length} findings</span>}
-        </div>
-        <div className="flex flex-wrap gap-2 border-b border-border px-3 py-2">
-          <Button type="button" size="sm" variant="outline" onClick={inspect} disabled={inspecting}>
-            {inspecting ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1 h-3.5 w-3.5" />} Inspect screen
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={captureWorkspace} disabled={capturing}>
-            {capturing ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Camera className="mr-1 h-3.5 w-3.5" />} Preview screen
-          </Button>
-          {location.pathname.startsWith("/takeoff") && <Button type="button" size="sm" variant="outline" onClick={runTakeoff}><Play className="mr-1 h-3.5 w-3.5" /> Run AI Assist</Button>}
-        </div>
-        {capture && <div className="border-b border-border p-2"><div className="mb-1 flex justify-between text-xs"><span>Local preview — not shared</span><Button size="sm" variant="ghost" type="button" onClick={() => setCapture(null)}>Discard</Button></div><img src={capture} alt="Preview of current Estim8r workspace" className="max-h-44 w-full object-contain" /></div>}
-        <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite">
-          {!messages.length && <p className="text-xs text-muted-foreground">Describe what is wrong. Work mode sends the screen diagnostics and starts a coding agent on Estim8r. A pull request is opened when the correction is ready.</p>}
-          {messages.map((item) => <div key={item.id} className={cn("whitespace-pre-wrap rounded-xl px-3 py-2 text-xs",
-            item.role === "user" ? "ml-6 bg-blue-600 text-white" : "mr-6 bg-muted text-foreground")}>{item.text}</div>)}
-        </div>
-        <form onSubmit={send} className="border-t border-border p-2">
-          <Textarea data-testid="owner-cursor-chat-input" value={draft} onChange={(event) => setDraft(event.target.value)}
-            placeholder="Describe what Estim8r should fix…" className="min-h-[64px] resize-none" />
-          <div className="mt-2 flex justify-end"><Button type="submit" size="sm" disabled={!draft.trim() || replying}><Send className="mr-1 h-3.5 w-3.5" /> {replying ? "Starting…" : "Fix it"}</Button></div>
-        </form>
-      </aside>}
-    </>
+    <SisterCursorAgentPanel
+      title="Estim8r Cursor Agent"
+      screenLabel={location.pathname}
+      modelLabel={MODEL_LABEL}
+      configured={configured}
+      configMessage={configMessage}
+      sessions={state.sessions}
+      activeSessionId={state.activeId}
+      messages={active?.messages || []}
+      streamText={busy ? "Work mode is running. I am inspecting Estim8r and applying the correction." : streamText}
+      error={active?.error || ""}
+      prUrl={active?.prUrl || ""}
+      agentUrl={active?.url || ""}
+      attachShot={state.attachShot}
+      input={state.input}
+      busy={busy}
+      emptyHint="Ask for a fix. The agent sees this screen, console and network errors, and the live estimate or takeoff — then opens a GitHub pull request on Estim8r."
+      panelStorageKey={PANEL_KEY}
+      onOpenChange={(open) => setState((current) => ({ ...current, open }))}
+      onRefresh={() => { refreshStatus(); }}
+      onNew={newSession}
+      onSelectSession={(id) => { setStreamText(""); setState((current) => ({ ...current, activeId: id })); }}
+      onAttachShot={(attachShot) => setState((current) => ({ ...current, attachShot }))}
+      onInput={(input) => setState((current) => ({ ...current, input }))}
+      onSend={send}
+    />
   );
 }

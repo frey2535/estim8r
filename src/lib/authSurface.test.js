@@ -1,15 +1,20 @@
 import {
   AuthSurface,
   AUTH_SURFACE_SESSION_KEY,
-  bootstrapAuthSurfaceFromPath,
+  authPersistenceForSurface,
+  bootstrapAuthSurfaceFromLocation,
   defaultSupabaseAuthStorageKey,
+  isOwnerWorkspaceHost,
+  isProductionCompanyPwaHost,
   pathnameImpliesPlatformSurface,
   prepareAuthSurfaceForSignIn,
   readPinnedAuthSurface,
   resolveAuthSurface,
+  signInAuthSurfaceForEmail,
   supabaseAuthStorageKey,
   writePinnedAuthSurface,
 } from "./authSurface.js";
+import { PLATFORM_OWNER_EMAIL } from "./platformIdentity.js";
 
 function assert(cond, message) {
   if (!cond) {
@@ -57,10 +62,41 @@ assert(store.getItem(AUTH_SURFACE_SESSION_KEY) === AuthSurface.PLATFORM, "sessio
 store.setItem(AUTH_SURFACE_SESSION_KEY, "");
 assert(resolveAuthSurface({ pathname: "/admin", sessionStorage: store }) === AuthSurface.PLATFORM, "admin path without pin");
 
-bootstrapAuthSurfaceFromPath("/admin", store);
+bootstrapAuthSurfaceFromLocation({ pathname: "/admin", sessionStorage: store });
 writePinnedAuthSurface(AuthSurface.COMPANY, store);
-bootstrapAuthSurfaceFromPath("/admin", store);
+bootstrapAuthSurfaceFromLocation({ pathname: "/admin", sessionStorage: store });
 assert(readPinnedAuthSurface(store) === AuthSurface.COMPANY, "bootstrap does not override an existing pin");
+
+assert(isProductionCompanyPwaHost("estim8r.currentflowconsulting.org"), "production host");
+assert(isOwnerWorkspaceHost("localhost"), "localhost is owner workspace");
+assert(!isOwnerWorkspaceHost("estim8r.currentflowconsulting.org"), "production is not owner workspace");
+
+const production = "estim8r.currentflowconsulting.org";
+const fresh = memStorage();
+bootstrapAuthSurfaceFromLocation({ pathname: "/", hostname: production, sessionStorage: fresh });
+assert(readPinnedAuthSurface(fresh) === AuthSurface.COMPANY, "production tab pins company");
+assert(
+  resolveAuthSurface({
+    pathname: "/login/owner",
+    hostname: production,
+    sessionStorage: memStorage(),
+    buildTimeSurface: "company",
+  }) === AuthSurface.PLATFORM,
+  "owner login on company build still uses platform partition",
+);
+
+assert(
+  resolveAuthSurface({ pathname: "/", hostname: "localhost", sessionStorage: memStorage() }) === AuthSurface.PLATFORM,
+  "owner workspace defaults to platform",
+);
+
+assert(
+  signInAuthSurfaceForEmail(PLATFORM_OWNER_EMAIL, { hostname: production, pathname: "/login" }) === AuthSurface.PLATFORM,
+  "platform owner email always signs into platform partition",
+);
+
+assert(authPersistenceForSurface(AuthSurface.PLATFORM) === globalThis.sessionStorage, "platform uses sessionStorage");
+assert(authPersistenceForSurface(AuthSurface.COMPANY) === globalThis.localStorage, "company uses localStorage");
 
 let reloaded = 0;
 assert(

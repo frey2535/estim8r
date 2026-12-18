@@ -4,6 +4,7 @@ import { BookOpen, Calculator, FolderOpen, LogIn, LogOut, MessageSquare, Moon, S
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
 import { canManageEstim8rAccess } from "@/lib/ownerAccessRules";
+import { resolveAuthSurface } from "@/lib/authSurface";
 import { useTheme } from "@/lib/ThemeContext";
 import AppLogo from "@/components/branding/AppLogo";
 import AppSwitcher from "@/components/platform/AppSwitcher";
@@ -34,6 +35,13 @@ export default function AppLayout() {
   const active = (tab) => tab.path === "/" ? location.pathname === "/" : location.pathname.startsWith(tab.path);
   const takeoff = location.pathname.startsWith("/takeoff") || location.pathname.startsWith("/markup");
   const onLogin = location.pathname.startsWith("/login");
+  const headerSignInSurface = typeof window !== "undefined"
+    ? resolveAuthSurface({
+      pathname: location.pathname,
+      hostname: window.location.hostname,
+      sessionStorage: window.sessionStorage,
+    })
+    : undefined;
 
   return (
     <div className="flex h-dvh min-h-dvh w-full flex-col overflow-hidden bg-background">
@@ -111,7 +119,7 @@ export default function AppLayout() {
                   <Button asChild size="touch" className={cn(onLogin && !location.pathname.startsWith("/login/owner") && "ring-2 ring-foreground")}>
                     <Link to="/login"><LogIn className="h-4 w-4" />Sign in</Link>
                   </Button>
-                  <GoogleSignInButton compact className="h-11 min-h-[44px] px-3" />
+                  <GoogleSignInButton compact className="h-11 min-h-[44px] px-3" authSurface={headerSignInSurface} />
                 </div>
               )}
             </div>

@@ -1,4 +1,5 @@
-import { requireSupabase } from "./supabaseClient";
+import { prepareAuthSurfaceForSignIn, requireSupabase } from "./supabaseClient";
+import { signInAuthSurfaceForEmail } from "@/lib/authSurface";
 import { applyPlatformIdentity, normalizeEmail } from "@/lib/platformIdentity";
 import { authRedirectUrl, describeAuthError } from "@/lib/authRedirect";
 import { loadProfileForAuthUser } from "./profileProvisioning";
@@ -54,9 +55,22 @@ export const supabaseAuth = {
   },
 
   async loginViaEmailPassword(email, password) {
+    const normalized = normalizeEmail(email);
+    if (typeof window !== "undefined") {
+      const surface = signInAuthSurfaceForEmail(normalized, {
+        pathname: window.location.pathname,
+        hostname: window.location.hostname,
+        sessionStorage: window.sessionStorage,
+      });
+      if (!prepareAuthSurfaceForSignIn(surface)) {
+        const pending = new Error("Reloading for isolated owner sign-in…");
+        /** @type {any} */ (pending).status = 409;
+        throw pending;
+      }
+    }
     const client = requireSupabase();
     const { data, error } = await client.auth.signInWithPassword({
-      email: normalizeEmail(email),
+      email: normalized,
       password,
     });
     if (error) {
@@ -66,7 +80,16 @@ export const supabaseAuth = {
     return profileForUser(data.user);
   },
 
-  async loginWithGoogle() {
+  async loginWithGoogle(options = {}) {
+    /** @type {import('@/lib/authSurface').AuthSurface | undefined} */
+    const requestedSurface = options?.authSurface;
+    if (typeof window !== "undefined" && requestedSurface) {
+      if (!prepareAuthSurfaceForSignIn(requestedSurface)) {
+        const pending = new Error("Reloading for isolated owner sign-in…");
+        /** @type {any} */ (pending).status = 409;
+        throw pending;
+      }
+    }
     const client = requireSupabase();
     const { data, error } = await client.auth.signInWithOAuth({
       provider: "google",

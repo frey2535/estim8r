@@ -33,7 +33,7 @@ export default function GoogleSignInButton({ className, compact = false, authSur
       let deadline;
       try {
         await Promise.race([
-          base44.auth.loginWithGoogle(),
+          base44.auth.loginWithGoogle({ authSurface }),
           new Promise((_, reject) => {
             deadline = window.setTimeout(() => reject(new Error("Google did not open. Try again.")), 15000);
           }),

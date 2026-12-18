@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { trimAuthUrl } from '@/lib/authRedirect';
 import {
   AuthSurface,
+  authPersistenceForSurface,
   prepareAuthSurfaceForSignIn as prepareAuthSurfacePartition,
   resolveAuthSurface,
   supabaseAuthStorageKey,
@@ -28,6 +29,7 @@ export const isProductionAuthMisconfigured = !isSupabaseConfigured && !isLocalAu
 const activeAuthSurface = typeof window !== 'undefined'
   ? resolveAuthSurface({
     pathname: window.location.pathname,
+    hostname: window.location.hostname,
     sessionStorage: window.sessionStorage,
   })
   : resolveAuthSurface();
@@ -42,6 +44,7 @@ export const supabase = isSupabaseConfigured
         detectSessionInUrl: true,
         flowType: 'pkce',
         storageKey: supabaseAuthStorageKey(supabaseUrl, activeAuthSurface),
+        storage: authPersistenceForSurface(activeAuthSurface),
       },
     })
   : null;

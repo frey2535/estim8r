@@ -99,7 +99,7 @@ export default function AppLayout() {
                         Cursor
                       </Button>
                       <Button asChild size="touch" className={cn("ml-1 hidden sm:inline-flex", location.pathname.startsWith("/admin") && "ring-2 ring-foreground")}>
-                        <Link to="/admin"><Shield className="h-4 w-4" />Access</Link>
+                        <Link to="/admin" reloadDocument><Shield className="h-4 w-4" />Access</Link>
                       </Button>
                     </>
                   )}

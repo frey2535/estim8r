@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { LogIn, Mail, Lock, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { isProductionAuthMisconfigured } from "@/api/supabaseClient";
+import { isProductionAuthMisconfigured, prepareAuthSurfaceForSignIn } from "@/api/supabaseClient";
+import { AuthSurface } from "@/lib/authSurface";
 import { useAuth } from "@/lib/AuthContext";
 import { PLATFORM_OWNER_EMAIL, isPlatformStaff } from "@/lib/platformIdentity";
 import { clearAuthCallbackParams, describeAuthError, hasAuthCode, readAuthCallbackError, supabaseCallbackUrl } from "@/lib/authRedirect";
@@ -34,6 +35,10 @@ export default function Login({ platformOwner = false }) {
   const finishingGoogle = codeInUrl && !error && !isAuthenticated && (!authChecked || isLoadingAuth);
 
   useEffect(() => {
+    prepareAuthSurfaceForSignIn(platformOwner ? AuthSurface.PLATFORM : AuthSurface.COMPANY);
+  }, [platformOwner]);
+
+  useEffect(() => {
     if (!authChecked || isLoadingAuth || isAuthenticated || !codeInUrl || error) return;
     const message = authError
       ? describeAuthError(authError, { google: true })
@@ -52,6 +57,7 @@ export default function Login({ platformOwner = false }) {
     setBusy(true);
     try {
       if (isProductionAuthMisconfigured) throw new Error("Production authentication is not configured on this build.");
+      if (!prepareAuthSurfaceForSignIn(platformOwner ? AuthSurface.PLATFORM : AuthSurface.COMPANY)) return;
       const signInEmail = platformOwner ? PLATFORM_OWNER_EMAIL : email.trim();
       let deadline;
       try {
@@ -96,7 +102,7 @@ export default function Login({ platformOwner = false }) {
           Finishing Google sign-in…
         </div>
       )}
-      <GoogleSignInButton className="h-12 w-full" />
+      <GoogleSignInButton className="h-12 w-full" authSurface={platformOwner ? AuthSurface.PLATFORM : AuthSurface.COMPANY} />
       <p className="mt-2 text-xs text-muted-foreground">
         If Google says this app does not comply with OAuth policy, the Authorized redirect URI must be the Supabase callback
         <span className="font-medium"> {supabaseCallbackUrl(import.meta.env.VITE_SUPABASE_URL)}</span>

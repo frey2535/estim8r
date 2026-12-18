@@ -46,6 +46,19 @@ export function pathnameImpliesPlatformSurface(pathname = "/") {
 }
 
 /**
+ * @param {any} pathname
+ */
+export function pathnameImpliesCompanySurface(pathname = "/") {
+  const path = String(pathname || "/");
+  if (pathnameImpliesPlatformSurface(path)) return false;
+  if (path === "/login" || path.startsWith("/login/")) return true;
+  if (path === "/register" || path.startsWith("/register/")) return true;
+  if (path === "/from-buildr" || path.startsWith("/from-buildr/")) return true;
+  if (path === "/forgot-password" || path === "/reset-password") return true;
+  return false;
+}
+
+/**
  * @param {any} hostname
  */
 export function isProductionCompanyPwaHost(hostname) {
@@ -123,13 +136,29 @@ export function resolveAuthSurface({
   buildTimeSurface = typeof import.meta !== "undefined" ? import.meta.env?.VITE_ESTIM8R_AUTH_SURFACE : "",
 } = {}) {
   const fromBuild = normalizedBuildTimeSurface(buildTimeSurface);
+  if (fromBuild === AuthSurface.PLATFORM) return AuthSurface.PLATFORM;
+  if (pathnameImpliesPlatformSurface(pathname)) return AuthSurface.PLATFORM;
+  if (pathnameImpliesCompanySurface(pathname)) return AuthSurface.COMPANY;
   const pinned = readPinnedAuthSurface(sessionStorage);
   if (pinned) return pinned;
-  if (pathnameImpliesPlatformSurface(pathname)) return AuthSurface.PLATFORM;
-  if (fromBuild === AuthSurface.PLATFORM) return AuthSurface.PLATFORM;
   if (isOwnerWorkspaceHost(hostname)) return AuthSurface.PLATFORM;
   if (fromBuild === AuthSurface.COMPANY || isProductionCompanyPwaHost(hostname)) return AuthSurface.COMPANY;
   return AuthSurface.COMPANY;
+}
+
+/**
+ * @param {Record<string, any>} options
+ */
+export function shouldReloadForAuthSurfaceRoute({
+  pathname = "/",
+  hostname = "",
+  activeSurface,
+  sessionStorage = null,
+} = {}) {
+  const needed = resolveAuthSurface({ pathname, hostname, sessionStorage });
+  if (needed === activeSurface) return false;
+  writePinnedAuthSurface(needed, sessionStorage);
+  return true;
 }
 
 /**
@@ -156,7 +185,7 @@ export function bootstrapAuthSurfaceFromLocation({
     writePinnedAuthSurface(AuthSurface.PLATFORM, sessionStorage);
     return;
   }
-  if (isProductionCompanyPwaHost(hostname)) {
+  if (pathnameImpliesCompanySurface(pathname)) {
     writePinnedAuthSurface(AuthSurface.COMPANY, sessionStorage);
     return;
   }

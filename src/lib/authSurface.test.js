@@ -6,10 +6,12 @@ import {
   defaultSupabaseAuthStorageKey,
   isOwnerWorkspaceHost,
   isProductionCompanyPwaHost,
+  pathnameImpliesCompanySurface,
   pathnameImpliesPlatformSurface,
   prepareAuthSurfaceForSignIn,
   readPinnedAuthSurface,
   resolveAuthSurface,
+  shouldReloadForAuthSurfaceRoute,
   signInAuthSurfaceForEmail,
   supabaseAuthStorageKey,
   writePinnedAuthSurface,
@@ -74,7 +76,8 @@ assert(!isOwnerWorkspaceHost("estim8r.currentflowconsulting.org"), "production i
 const production = "estim8r.currentflowconsulting.org";
 const fresh = memStorage();
 bootstrapAuthSurfaceFromLocation({ pathname: "/", hostname: production, sessionStorage: fresh });
-assert(readPinnedAuthSurface(fresh) === AuthSurface.COMPANY, "production tab pins company");
+assert(readPinnedAuthSurface(fresh) == null, "production home does not pin a surface");
+assert(pathnameImpliesCompanySurface("/login"), "login is company surface");
 assert(
   resolveAuthSurface({
     pathname: "/login/owner",
@@ -97,6 +100,22 @@ assert(
 
 assert(authPersistenceForSurface(AuthSurface.PLATFORM) === globalThis.sessionStorage, "platform uses sessionStorage");
 assert(authPersistenceForSurface(AuthSurface.COMPANY) === globalThis.localStorage, "company uses localStorage");
+
+const pinnedCompany = memStorage();
+writePinnedAuthSurface(AuthSurface.COMPANY, pinnedCompany);
+assert(
+  resolveAuthSurface({ pathname: "/admin", hostname: production, sessionStorage: pinnedCompany }) === AuthSurface.PLATFORM,
+  "platform routes override a company pin",
+);
+assert(
+  shouldReloadForAuthSurfaceRoute({
+    pathname: "/admin",
+    hostname: production,
+    activeSurface: AuthSurface.COMPANY,
+    sessionStorage: memStorage(),
+  }),
+  "SPA navigation to admin requests reload across partitions",
+);
 
 let reloaded = 0;
 assert(

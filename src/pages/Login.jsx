@@ -146,7 +146,7 @@ export default function Login({ platformOwner = false }) {
       </form>
       {!platformOwner && (
         <Button asChild variant="secondary" className="mt-4 h-12 w-full">
-          <Link to="/login/owner">Platform owner sign in</Link>
+          <Link to="/login/owner" reloadDocument>Platform owner sign in</Link>
         </Button>
       )}
     </AuthLayout>

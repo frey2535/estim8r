@@ -9,6 +9,7 @@ import ProtectedRoute, { LoginRedirect } from "@/components/ProtectedRoute";
 import AppLayout from "@/components/layout/AppLayout";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import Login from "@/pages/Login";
+import AuthSurfaceRouteSync from "@/components/AuthSurfaceRouteSync";
 import UpdateAvailablePrompt from "@/components/UpdateAvailablePrompt";
 import { RESET_ERRORS_EVENT } from "@/lib/appRefresh";
 import { installOwnerChatEvidence } from "@/lib/ownerChatEvidence";
@@ -83,6 +84,7 @@ export default function App() {
         <ThemeProvider>
           <QueryClientProvider client={queryClientInstance}>
             <Router>
+              <AuthSurfaceRouteSync />
               <AppErrorBoundary>
                 <AppRoutes />
               </AppErrorBoundary>

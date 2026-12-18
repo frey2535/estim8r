@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { isProductionAuthMisconfigured } from "@/api/supabaseClient";
+import { isProductionAuthMisconfigured, prepareAuthSurfaceForSignIn } from "@/api/supabaseClient";
+import { AuthSurface } from "@/lib/authSurface";
 import { describeAuthError } from "@/lib/authRedirect";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
@@ -18,7 +19,7 @@ function GoogleMark() {
   );
 }
 
-export default function GoogleSignInButton({ className, compact = false }) {
+export default function GoogleSignInButton({ className, compact = false, authSurface = AuthSurface.COMPANY }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const text = "Sign in with Google";
@@ -28,6 +29,7 @@ export default function GoogleSignInButton({ className, compact = false }) {
     setBusy(true);
     try {
       if (isProductionAuthMisconfigured) throw new Error("Production authentication is not configured on this build.");
+      if (!prepareAuthSurfaceForSignIn(authSurface)) return;
       let deadline;
       try {
         await Promise.race([

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { LogIn, Mail, Lock, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { isProductionAuthMisconfigured, prepareAuthSurfaceForSignIn } from "@/api/supabaseClient";
+import { authSurfaceUsedByClient, isProductionAuthMisconfigured, prepareAuthSurfaceForSignIn } from "@/api/supabaseClient";
 import { AuthSurface } from "@/lib/authSurface";
 import { useAuth } from "@/lib/AuthContext";
 import { PLATFORM_OWNER_EMAIL, isPlatformStaff } from "@/lib/platformIdentity";
@@ -47,7 +47,14 @@ export default function Login({ platformOwner = false }) {
     clearAuthCallbackParams();
   }, [authChecked, isLoadingAuth, isAuthenticated, codeInUrl, error, authError]);
   const fromBuildr = new URLSearchParams(location.search).get("from") === "buildr";
-  if (isAuthenticated) return <Navigate to={isPlatformStaff(user) && !fromBuildr ? "/admin" : "/"} replace />;
+  // Only send platform staff to /admin when this tab already uses the platform
+  // auth partition. Company /login keeps localStorage sessions; SPA navigation to
+  // /admin would reload onto sessionStorage and bounce through /login forever.
+  if (isAuthenticated) {
+    const toAdmin = isPlatformStaff(user) && !fromBuildr
+      && (platformOwner || authSurfaceUsedByClient === AuthSurface.PLATFORM);
+    return <Navigate to={toAdmin ? "/admin" : "/"} replace />;
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -91,7 +98,7 @@ export default function Login({ platformOwner = false }) {
           ? "Continue into your company's Estim8r. Do not download a separate copy."
           : "Use Google or your Current Flow email"}
       footer={platformOwner
-        ? <>Not the platform owner? <Link to="/login" className="text-primary font-medium hover:underline">Sign in</Link></>
+        ? <>Not the platform owner? <Link to="/login" reloadDocument className="text-primary font-medium hover:underline">Sign in</Link></>
         : <>Don't have an account? <Link to="/register" className="text-primary font-medium hover:underline">Create one</Link></>}
     >
       {isProductionAuthMisconfigured && <div role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Sign-in is unavailable because this build is missing its authentication configuration. Contact your administrator.</div>}

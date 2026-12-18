@@ -1,4 +1,5 @@
 import { requireSupabase } from "@/api/supabaseClient";
+import { isSkippableCompanyActivationError } from "@/api/companyActivation";
 import { equivalentEstimatePayload } from "@/domain/estimate/cloudSaveGuard";
 import { writeEstimate, readEstimate, registerCloudEstimateSnapshot } from "@/domain/estimate/estimateStore";
 
@@ -8,7 +9,7 @@ async function currentOrg() {
   if (authError || !auth?.user) throw new Error("Sign in to synchronize estimates.");
   // Activate a preapproved, verified employee before resolving company data.
   const { error: activationError } = await client.rpc("estim8r_activate_invited_employee");
-  if (activationError) throw activationError;
+  if (activationError && !isSkippableCompanyActivationError(activationError)) throw activationError;
   const { data, error } = await client.from("profiles").select("org_id").eq("id", auth.user.id).single();
   if (error || !data?.org_id) throw new Error("No company linked to this account.");
   return data.org_id;

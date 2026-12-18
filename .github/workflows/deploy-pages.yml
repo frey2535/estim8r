@@ -73,6 +73,7 @@ jobs:
           VITE_APP_BUILD_SHA: ${{ github.sha }}
           VITE_APP_NAME: Estim8r
           VITE_APP_URL: https://estim8r.currentflowconsulting.org
+          VITE_ESTIM8R_AUTH_SURFACE: company
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_BUILDR_URL: ${{ secrets.VITE_BUILDR_URL }}

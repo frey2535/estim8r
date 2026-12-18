@@ -1,6 +1,8 @@
 import { trimAuthUrl } from "./authRedirect.js";
+import { isPlatformOwner } from "./platformIdentity.js";
 
 export const AUTH_SURFACE_SESSION_KEY = "estim8r.authSurface.v1";
+export const PRODUCTION_COMPANY_PWA_HOST = "estim8r.currentflowconsulting.org";
 
 /** @typedef {"company" | "platform"} AuthSurface */
 
@@ -41,6 +43,37 @@ export function supabaseAuthStorageKey(supabaseUrl, surface = AuthSurface.COMPAN
 export function pathnameImpliesPlatformSurface(pathname = "/") {
   const path = String(pathname || "/");
   return path.startsWith("/login/owner") || path === "/admin" || path.startsWith("/admin/");
+}
+
+/**
+ * @param {any} hostname
+ */
+export function isProductionCompanyPwaHost(hostname) {
+  return String(hostname || "").trim().toLowerCase() === PRODUCTION_COMPANY_PWA_HOST;
+}
+
+/**
+ * Cloud-agent / local owner workspace (not the public company PWA).
+ * @param {any} hostname
+ */
+export function isOwnerWorkspaceHost(hostname) {
+  const host = String(hostname || "").trim().toLowerCase();
+  if (!host || isProductionCompanyPwaHost(host)) return false;
+  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost")) return true;
+  if (host.includes("cursor") || host.endsWith(".cursor.sh") || host.endsWith(".cursor.com")) return true;
+  if (host.endsWith(".ngrok.io") || host.endsWith(".ngrok-free.app")) return true;
+  return false;
+}
+
+/**
+ * Platform sessions use sessionStorage so owner-workspace sign-in never writes company PWA localStorage.
+ * @param {AuthSurface} surface
+ */
+export function authPersistenceForSurface(surface) {
+  if (typeof globalThis.sessionStorage === "undefined" || typeof globalThis.localStorage === "undefined") {
+    return undefined;
+  }
+  return surface === AuthSurface.PLATFORM ? globalThis.sessionStorage : globalThis.localStorage;
 }
 
 /**
@@ -85,15 +118,27 @@ export function writePinnedAuthSurface(surface, sessionStorage) {
  */
 export function resolveAuthSurface({
   pathname = "/",
+  hostname = typeof globalThis.location !== "undefined" ? globalThis.location.hostname : "",
   sessionStorage = null,
   buildTimeSurface = typeof import.meta !== "undefined" ? import.meta.env?.VITE_ESTIM8R_AUTH_SURFACE : "",
 } = {}) {
   const fromBuild = normalizedBuildTimeSurface(buildTimeSurface);
-  if (fromBuild) return fromBuild;
   const pinned = readPinnedAuthSurface(sessionStorage);
   if (pinned) return pinned;
   if (pathnameImpliesPlatformSurface(pathname)) return AuthSurface.PLATFORM;
+  if (fromBuild === AuthSurface.PLATFORM) return AuthSurface.PLATFORM;
+  if (isOwnerWorkspaceHost(hostname)) return AuthSurface.PLATFORM;
+  if (fromBuild === AuthSurface.COMPANY || isProductionCompanyPwaHost(hostname)) return AuthSurface.COMPANY;
   return AuthSurface.COMPANY;
+}
+
+/**
+ * @param {any} email
+ * @param {Record<string, any>} options
+ */
+export function signInAuthSurfaceForEmail(email, options = {}) {
+  if (isPlatformOwner(email)) return AuthSurface.PLATFORM;
+  return resolveAuthSurface(options);
 }
 
 /**
@@ -101,10 +146,28 @@ export function resolveAuthSurface({
  * @param {any} pathname
  * @param {Storage | null | undefined} sessionStorage
  */
-export function bootstrapAuthSurfaceFromPath(pathname, sessionStorage) {
+export function bootstrapAuthSurfaceFromLocation({
+  pathname = "/",
+  hostname = "",
+  sessionStorage = null,
+} = {}) {
   if (readPinnedAuthSurface(sessionStorage)) return;
-  if (!pathnameImpliesPlatformSurface(pathname)) return;
-  writePinnedAuthSurface(AuthSurface.PLATFORM, sessionStorage);
+  if (pathnameImpliesPlatformSurface(pathname)) {
+    writePinnedAuthSurface(AuthSurface.PLATFORM, sessionStorage);
+    return;
+  }
+  if (isProductionCompanyPwaHost(hostname)) {
+    writePinnedAuthSurface(AuthSurface.COMPANY, sessionStorage);
+    return;
+  }
+  if (isOwnerWorkspaceHost(hostname)) {
+    writePinnedAuthSurface(AuthSurface.PLATFORM, sessionStorage);
+  }
+}
+
+/** @deprecated Use bootstrapAuthSurfaceFromLocation */
+export function bootstrapAuthSurfaceFromPath(pathname, sessionStorage) {
+  bootstrapAuthSurfaceFromLocation({ pathname, sessionStorage });
 }
 
 /**

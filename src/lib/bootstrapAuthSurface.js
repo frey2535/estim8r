@@ -1,5 +1,9 @@
-import { bootstrapAuthSurfaceFromPath } from "@/lib/authSurface";
+import { bootstrapAuthSurfaceFromLocation } from "@/lib/authSurface";
 
 if (typeof window !== "undefined") {
-  bootstrapAuthSurfaceFromPath(window.location.pathname, window.sessionStorage);
+  bootstrapAuthSurfaceFromLocation({
+    pathname: window.location.pathname,
+    hostname: window.location.hostname,
+    sessionStorage: window.sessionStorage,
+  });
 }

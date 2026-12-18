@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { requireSupabase } from "@/api/supabaseClient";
+import { isSkippableCompanyActivationError } from "@/api/companyActivation";
 import { base44 } from "@/api/base44Client";
 
 export default function CompanyEmployees() {
@@ -16,7 +17,7 @@ export default function CompanyEmployees() {
     try {
       // Claim a pending invitation automatically for the signed-in, verified email.
       const { error: activationError } = await requireSupabase().rpc("estim8r_activate_invited_employee");
-      if (activationError) throw activationError;
+      if (activationError && !isSkippableCompanyActivationError(activationError)) throw activationError;
       const { data: canManage, error: capabilityError } = await requireSupabase().rpc("estim8r_can_manage_company_employees");
       if (capabilityError) throw capabilityError;
       setIsCompanyAdmin(canManage === true);

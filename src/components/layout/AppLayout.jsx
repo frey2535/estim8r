@@ -117,7 +117,7 @@ export default function AppLayout() {
               ) : (
                 <div className="ml-1 flex items-center gap-1.5">
                   <Button asChild size="touch" className={cn(onLogin && !location.pathname.startsWith("/login/owner") && "ring-2 ring-foreground")}>
-                    <Link to="/login"><LogIn className="h-4 w-4" />Sign in</Link>
+                    <Link to="/login" reloadDocument><LogIn className="h-4 w-4" />Sign in</Link>
                   </Button>
                   <GoogleSignInButton compact className="h-11 min-h-[44px] px-3" authSurface={headerSignInSurface} />
                 </div>

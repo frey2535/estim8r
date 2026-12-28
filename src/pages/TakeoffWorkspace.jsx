@@ -102,6 +102,7 @@ import {
   planSheetCoverage,
 } from "@/domain/takeoff/sheetCoverage";
 import { getPdfDocument } from "@/lib/pdf-document";
+import { renderPdfPageToCanvas } from "@/lib/pdfPageRender";
 import { pdfBackingScale } from "@/domain/takeoff/pdfBackingScale";
 import { readEstimate, syncStoredEstimate, writeEstimate } from "@/domain/estimate/estimateStore";
 import { downloadBlob, getDrawingFile, putDrawingFile } from "@/domain/estimate/projectDocuments";
@@ -2802,7 +2803,7 @@ export default function TakeoffWorkspace() {
             onWheel={handleDrawingWheel}
             data-testid="takeoff-sheet-viewport"
             className={cn(
-              "takeoff-sheet-viewport relative min-h-[20rem] min-w-0 overflow-hidden bg-muted/50 dark:bg-neutral-950 lg:min-h-0 lg:flex-1",
+              "takeoff-sheet-viewport relative min-h-[20rem] min-w-0 overflow-hidden bg-muted/50 dark:bg-muted/80 lg:min-h-0 lg:flex-1",
               tool === "pan" && "cursor-grab",
             )}
             style={{ touchAction: "none" }}
@@ -3764,15 +3765,11 @@ function PdfDrawing({ fileBytes, fileName, zoom, pageNumber, onPageNumber = null
         );
         const viewport = page.getViewport({ scale: (fitted.width / base.width) * outputScale });
         const canvas = canvasRef.current;
-        const context = canvas.getContext("2d", { alpha: false });
-        if (!context) throw new Error("Unable to allocate a drawing canvas.");
-        canvas.width = Math.max(1, Math.floor(viewport.width));
-        canvas.height = Math.max(1, Math.floor(viewport.height));
         canvas.style.width = `${fitted.width}px`;
         canvas.style.height = `${fitted.height}px`;
-        context.setTransform(1, 0, 0, 1, 0, 0);
-        renderTask = page.render({ canvasContext: context, viewport });
-        await renderTask.promise;
+        await renderPdfPageToCanvas(page, canvas, viewport, {
+          onRenderTask: (task) => { renderTask = task; },
+        });
         if (!cancelled) onPageInfoRef.current?.({ page: safePage, pageCount: pdf.numPages });
       } catch (err) {
         if (!cancelled && err?.name !== "RenderingCancelledException") {

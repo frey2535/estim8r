@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronsLeft, ChevronsRight, Image as ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getPdfDocument } from "@/lib/pdf-document";
+import { renderPdfPageToCanvas } from "@/lib/pdfPageRender";
 
 const THUMB_WIDTH = 112;
 const OPEN_KEY = "estim8r.takeoff.thumbsOpen";
@@ -31,10 +32,7 @@ async function renderPageThumb(pdf, pageNumber) {
   const scale = THUMB_WIDTH / base.width;
   const viewport = page.getViewport({ scale: Math.min(0.4, scale) });
   const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d", { alpha: false });
-  canvas.width = Math.max(1, Math.floor(viewport.width));
-  canvas.height = Math.max(1, Math.floor(viewport.height));
-  await page.render({ canvasContext: context, viewport }).promise;
+  await renderPdfPageToCanvas(page, canvas, viewport, { maxAttempts: 4 });
   return canvas.toDataURL("image/jpeg", 0.72);
 }
 
